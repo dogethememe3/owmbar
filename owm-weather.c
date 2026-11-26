@@ -1,0 +1,571 @@
+/* owm-weather — minimal weather display for waybar (OpenWeatherMap backend).
+ *
+ * Fetches https://api.openweathermap.org/data/2.5/weather over TLS, then prints
+ * one line of JSON suitable for waybar custom-script modules:
+ *
+ *   {"text":"⛅ 23°C 14:35","class":"weather-light_rain","tooltip":"<b>Light rain</b>\nFeels like: 21°C\nWind: 3.2 m/s\nHumidity: 64%\nLondon\nObserved: 14:35"}
+ *
+ * The API key and location come from a config file (KEY=VALUE lines):
+ *
+ *   api_key=...
+ *   lat=...
+ *   lon=...
+ *
+ * The config file contains an API key — keep it 0600.
+ *
+ * Dependencies: libc + OpenSSL only.
+ *
+ * Usage: owm-weather [--units celsius|fahrenheit] [--time-format 24|12]
+ *        [--interval SECONDS] [--config PATH]
+ */
+#define _POSIX_C_SOURCE 200809
+#include <ctype.h>
+#include <errno.h>
+#include <limits.h>
+#include <netdb.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/socket.h>
+#include <sys/time.h>
+#include <time.h>
+#include <unistd.h>
+#include <openssl/ssl.h>
+
+#define HOST      "api.openweathermap.org"
+#define PORT      "443"
+#define MAX_RESP  (1UL << 18) /* 256 KiB */
+#define TIMEOUT_S 15
+
+/* OpenWeatherMap icon code (first two digits) -> icon */
+static const struct owm {
+    const char *code;
+    const char *icon;
+} owm[] = {
+    {"01", "☀️"},  {"02", "🌤️"}, {"03", "☁️"},  {"04", "☁️"},
+    {"09", "🌧️"}, {"10", "🌦️"}, {"11", "⛈️"}, {"13", "❄️"},
+    {"50", "🌫️"},
+};
+
+static const char *owm_icon_lookup(const char *code)
+{
+    if (code[0] && code[1]) {
+        char prefix[3] = {code[0], code[1], 0};
+        for (size_t i = 0; i < sizeof owm / sizeof owm[0]; i++)
+            if (strcmp(owm[i].code, prefix) == 0)
+                return owm[i].icon;
+    }
+    return "☁️";
+}
+
+static void usage(void)
+{
+    fprintf(stderr,
+            "usage: owm-weather [-F] [-A] [--units celsius|fahrenheit] "
+            "[--time-format 24|12] [--config PATH] [-h]\n"
+            "  --units celsius|fahrenheit   temperature units (default: celsius)\n"
+            "  --time-format 24|12          24-hour (default) or 12-hour time\n"
+            "  --interval SECONDS           refresh interval in seconds (default: 3600)\n"
+            "  --config PATH                config file (default: ~/.config/owm-weather/config)\n"
+            "  -F                           fahrenheit\n"
+            "  -A                           12-hour (AM/PM) time\n"
+            "  -h, --help                   show this help\n");
+}
+
+/* --- config file ------------------------------------------------------ */
+
+struct config {
+    char api_key[128];
+    char lat[32];
+    char lon[32];
+    int have_key, have_lat, have_lon;
+};
+
+static int load_config(const char *path, struct config *cfg)
+{
+    FILE *f = fopen(path, "r");
+    if (!f)
+        return -1;
+    char line[512];
+    while (fgets(line, sizeof line, f)) {
+        char *p = line;
+        while (*p && isspace((unsigned char)*p))
+            p++;
+        if (*p == '#' || *p == '\n' || !*p)
+            continue;
+        char *eq = strchr(p, '=');
+        if (!eq)
+            continue;
+        *eq = 0;
+        char *val = eq + 1;
+        while (*val && isspace((unsigned char)*val))
+            val++;
+        char *kend = p + strlen(p);
+        while (kend > p && isspace((unsigned char)kend[-1]))
+            *--kend = 0;
+        char *vend = val + strlen(val);
+        while (vend > val && isspace((unsigned char)vend[-1]))
+            *--vend = 0;
+        if (!val[0])
+            continue;
+        if (strcmp(p, "api_key") == 0) {
+            snprintf(cfg->api_key, sizeof cfg->api_key, "%s", val);
+            cfg->have_key = 1;
+        } else if (strcmp(p, "lat") == 0) {
+            snprintf(cfg->lat, sizeof cfg->lat, "%s", val);
+            cfg->have_lat = 1;
+        } else if (strcmp(p, "lon") == 0) {
+            snprintf(cfg->lon, sizeof cfg->lon, "%s", val);
+            cfg->have_lon = 1;
+        }
+    }
+    fclose(f);
+    return 0;
+}
+
+/* valid number (optional sign, digits, optional fraction)? */
+static int is_number(const char *s)
+{
+    char *end;
+    strtod(s, &end);
+    return end != s && *end == 0;
+}
+
+/* --- TLS (same pattern as cwttr) -------------------------------------- */
+
+static int tls_connect(const char *host, const char *port,
+                       SSL **ssl, SSL_CTX **ctx, int *fd_out)
+{
+    SSL_CTX *c = SSL_CTX_new(TLS_client_method());
+    if (!c)
+        return -1;
+    SSL_CTX_set_default_verify_paths(c);
+    SSL_CTX_set_verify(c, SSL_VERIFY_PEER, NULL);
+
+    SSL *s = SSL_new(c);
+    if (!s) {
+        SSL_CTX_free(c);
+        return -1;
+    }
+
+    struct addrinfo hints = {0}, *res = NULL;
+    hints.ai_family = AF_UNSPEC;
+    hints.ai_socktype = SOCK_STREAM;
+    if (getaddrinfo(host, port, &hints, &res) != 0) {
+        SSL_free(s);
+        SSL_CTX_free(c);
+        return -1;
+    }
+
+    int fd = -1;
+    for (struct addrinfo *ai = res; ai; ai = ai->ai_next) {
+        fd = socket(ai->ai_family, ai->ai_socktype, ai->ai_protocol);
+        if (fd < 0)
+            continue;
+        if (connect(fd, ai->ai_addr, ai->ai_addrlen) == 0)
+            break;
+        close(fd);
+        fd = -1;
+    }
+    freeaddrinfo(res);
+    if (fd < 0) {
+        SSL_free(s);
+        SSL_CTX_free(c);
+        return -1;
+    }
+
+    struct timeval tv = {TIMEOUT_S, 0};
+    setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof tv);
+    setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof tv);
+
+    SSL_set_fd(s, fd);
+    SSL_set_tlsext_host_name(s, host);
+    if (SSL_connect(s) != 1) {
+        close(fd);
+        SSL_free(s);
+        SSL_CTX_free(c);
+        return -1;
+    }
+
+    *ssl = s;
+    *ctx = c;
+    *fd_out = fd;
+    return 0;
+}
+
+/* --- JSON helpers ------------------------------------------------------ */
+
+/* copy the JSON string value following "key": from `from` into `out` */
+static int get_str_from(const char *from, const char *key, char *out, size_t outsz)
+{
+    const char *p = strstr(from, key);
+    if (!p)
+        return -1;
+    p = strchr(p + strlen(key), ':');
+    if (!p)
+        return -1;
+    p = strchr(p + 1, '"');
+    if (!p)
+        return -1;
+    p++;
+    size_t i = 0;
+    while (p[i] && p[i] != '"' && p[i] != '\\' && i + 1 < outsz) {
+        out[i] = p[i];
+        i++;
+    }
+    out[i] = 0;
+    return 0;
+}
+
+/* like get_str_from, but only search within [from, to) */
+static int get_str_bounded(const char *from, const char *to,
+                           const char *key, char *out, size_t outsz)
+{
+    const char *p = strstr(from, key);
+    if (!p || p >= to)
+        return -1;
+    p = strchr(p + strlen(key), ':');
+    if (!p || p >= to)
+        return -1;
+    p = strchr(p + 1, '"');
+    if (!p || p >= to)
+        return -1;
+    p++;
+    size_t i = 0;
+    while (p[i] && p[i] != '"' && p[i] != '\\' && i + 1 < outsz) {
+        out[i] = p[i];
+        i++;
+    }
+    out[i] = 0;
+    return 0;
+}
+
+/* copy the JSON number value following "key": from `json` into *out */
+static int get_num(const char *json, const char *key, double *out)
+{
+    const char *p = strstr(json, key);
+    if (!p)
+        return -1;
+    p = strchr(p + strlen(key), ':');
+    if (!p)
+        return -1;
+    *out = strtod(p + 1, NULL);
+    return 0;
+}
+
+static void print_json_escaped(const char *s)
+{
+    for (; *s; s++) {
+        switch (*s) {
+        case '"':  fputs("\\\"", stdout); break;
+        case '\\': fputs("\\\\", stdout); break;
+        case '\n': fputs("\\n", stdout);  break;
+        case '\t': fputs("\\t", stdout);  break;
+        case '\r': fputs("\\r", stdout);  break;
+        default:
+            if ((unsigned char)*s < 0x20)
+                printf("\\u%04x", (unsigned char)*s);
+            else
+                putc(*s, stdout);
+        }
+    }
+}
+
+/* append s to buf at pos, bounded; returns new position */
+static int append(char *buf, size_t size, int pos, const char *s)
+{
+    size_t l = strlen(s);
+    if (pos + (int)l + 1 > (int)size)
+        l = (size_t)(size - pos - 1);
+    if (l > 0)
+        memcpy(buf + pos, s, l);
+    buf[pos + (int)l] = 0;
+    return pos + (int)l;
+}
+
+/* desc -> css class: lowercase, first comma part, spaces -> _ */
+static void css_class_from(const char *desc, char *out, size_t n)
+{
+    size_t o = 0;
+    for (const char *p = desc; *p && *p != ','; p++) {
+        char c = (char)tolower((unsigned char)*p);
+        if (c == ' ')
+            c = '_';
+        if (o + 1 < n)
+            out[o++] = c;
+    }
+    while (o && (out[o - 1] == '_' || isspace((unsigned char)out[o - 1])))
+        out[--o] = 0;
+}
+
+/* "14:35" (24h) or "2:35 PM" (12h) from a local time */
+static void fmt_time(const struct tm *tm, int use24, char *out, size_t n)
+{
+    if (use24)
+        snprintf(out, n, "%02d:%02d", tm->tm_hour, tm->tm_min);
+    else {
+        int h = tm->tm_hour % 12;
+        if (h == 0)
+            h = 12;
+        snprintf(out, n, "%d:%02d %s", h, tm->tm_min,
+                 tm->tm_hour >= 12 ? "PM" : "AM");
+    }
+}
+
+/*
+ * Print an error JSON object.
+ *
+ * waybar hides the module when the exec script exits nonzero, so even on
+ * API failure we print an error text and exit 0 to keep it visible.
+ */
+static void emit_error(const char *reason)
+{
+    fputs("{\"text\":\"⚠️\",\"class\":\"weather-error\",\"tooltip\":\"", stdout);
+    print_json_escaped("owm-weather: ");
+    print_json_escaped(reason);
+    fputs("\"}\n", stdout);
+    fflush(stdout);
+}
+
+static void sleep_seconds(double secs)
+{
+    struct timespec ts;
+    ts.tv_sec = (time_t)secs;
+    ts.tv_nsec = (long)((secs - ts.tv_sec) * 1000000000.0);
+    while (nanosleep(&ts, &ts) == -1 && errno == EINTR)
+        ;
+}
+
+/* Fetch from the API and print one line of JSON (success or error). */
+static void do_fetch(const struct config *cfg, int fahrenheit, int use24)
+{
+    char query[512];
+    snprintf(query, sizeof query,
+             "/data/2.5/weather?lat=%s&lon=%s&appid=%s&units=%s",
+             cfg->lat, cfg->lon, cfg->api_key, fahrenheit ? "imperial" : "metric");
+
+    SSL *ssl;
+    SSL_CTX *ctx;
+    int fd;
+    if (tls_connect(HOST, PORT, &ssl, &ctx, &fd) != 0) {
+        emit_error("cannot connect to api.openweathermap.org");
+        return;
+    }
+
+    char req[1024];
+    int n = snprintf(req, sizeof req,
+                     "GET %s HTTP/1.1\r\n"
+                     "Host: %s\r\n"
+                     "User-Agent: owm-weather/1.0\r\n"
+                     "Accept: application/json\r\n"
+                     "Connection: close\r\n\r\n",
+                     query, HOST);
+    int ok = n > 0 && (size_t)n < sizeof req && SSL_write(ssl, req, n) == n;
+
+    char *resp = malloc(MAX_RESP + 1);
+    size_t len = 0;
+    if (resp && ok) {
+        while (len < MAX_RESP) {
+            ssize_t r = SSL_read(ssl, resp + len, MAX_RESP - len);
+            if (r <= 0)
+                break;
+            len += (size_t)r;
+        }
+        resp[len] = 0;
+    }
+    SSL_shutdown(ssl);
+    SSL_free(ssl);
+    SSL_CTX_free(ctx);
+    close(fd);
+
+    if (!resp) {
+        emit_error("out of memory");
+        return;
+    }
+
+    ok = ok && strncmp(resp, "HTTP/1.1 200", 12) == 0;
+    const char *body = strstr(resp, "\r\n\r\n");
+    if (ok && body)
+        body += 4;
+    if (ok && body) {
+        double temp = 0, feels = 0, humidity = 0, wind = 0, dt = 0, cod = -1;
+        char icon[16] = "", desc[128] = "", name[64] = "";
+
+        if (get_num(body, "\"temp\"", &temp) != 0 ||
+            get_num(body, "\"feels_like\"", &feels) != 0 ||
+            get_num(body, "\"cod\"", &cod) != 0 || cod != 200) {
+            emit_error("bad response from OpenWeatherMap API");
+            free(resp);
+            return;
+        }
+        int ok_hum = get_num(body, "\"humidity\"", &humidity) == 0;
+        int ok_wind = get_num(body, "\"speed\"", &wind) == 0;
+        get_num(body, "\"dt\"", &dt);
+        get_str_from(body, "\"name\"", name, sizeof name);
+
+        const char *w = strstr(body, "\"weather\"");
+        const char *wobj = w ? strchr(w, '{') : NULL;
+        const char *wend = wobj ? strchr(wobj, '}') : NULL;
+        if (wobj && wend) {
+            get_str_bounded(wobj, wend, "\"icon\"", icon, sizeof icon);
+            get_str_bounded(wobj, wend, "\"description\"", desc, sizeof desc);
+        }
+
+        const char *unit = fahrenheit ? "°F" : "°C";
+        const char *wind_unit = fahrenheit ? "mph" : "m/s";
+
+        struct tm tmt = {0};
+        time_t ts = (dt > 0) ? (time_t)dt : time(NULL);
+        if (!localtime_r(&ts, &tmt))
+            tmt = (struct tm){0};
+        char tbuf[16];
+        fmt_time(&tmt, use24, tbuf, sizeof tbuf);
+
+        int t = (int)(temp + (temp >= 0 ? 0.5 : -0.5));
+        int f = (int)(feels + (feels >= 0 ? 0.5 : -0.5));
+
+        char cls[64] = "";
+        css_class_from(desc, cls, sizeof cls);
+
+        static char tip[4096];
+        int tl = 0;
+        char fb[16], wb[32], hbuf[16];
+        snprintf(fb, sizeof fb, "%d", f);
+        if (ok_wind && wind > 0)
+            snprintf(wb, sizeof wb, "%.1f %s", wind, wind_unit);
+        if (ok_hum && humidity >= 0 && humidity <= 100)
+            snprintf(hbuf, sizeof hbuf, "%d", (int)humidity);
+
+        tl = append(tip, sizeof tip, tl, "<b>");
+        tl = append(tip, sizeof tip, tl, desc[0] ? desc : "Unknown");
+        tl = append(tip, sizeof tip, tl, "</b>\n");
+        tl = append(tip, sizeof tip, tl, "Feels like: ");
+        tl = append(tip, sizeof tip, tl, fb);
+        tl = append(tip, sizeof tip, tl, unit);
+        tl = append(tip, sizeof tip, tl, "\n");
+        if (ok_wind && wind > 0) {
+            tl = append(tip, sizeof tip, tl, "Wind: ");
+            tl = append(tip, sizeof tip, tl, wb);
+            tl = append(tip, sizeof tip, tl, "\n");
+        }
+        if (ok_hum && humidity >= 0 && humidity <= 100) {
+            tl = append(tip, sizeof tip, tl, "Humidity: ");
+            tl = append(tip, sizeof tip, tl, hbuf);
+            tl = append(tip, sizeof tip, tl, "%\n");
+        }
+        if (name[0]) {
+            tl = append(tip, sizeof tip, tl, name);
+            tl = append(tip, sizeof tip, tl, "\n");
+        }
+        tl = append(tip, sizeof tip, tl, "Observed: ");
+        tl = append(tip, sizeof tip, tl, tbuf);
+
+        fputs("{\"text\":\"", stdout);
+        fputs(owm_icon_lookup(icon), stdout);
+        fputs(" ", stdout);
+        printf("%d%s", t, unit);
+        fputs(" ", stdout);
+        fputs(tbuf, stdout);
+        fputs("\",\"class\":\"weather-", stdout);
+        fputs(cls[0] ? cls : "unknown", stdout);
+        fputs("\",\"tooltip\":\"", stdout);
+        print_json_escaped(tip);
+        fputs("\"}\n", stdout);
+        fflush(stdout);
+    } else {
+        emit_error("bad response from OpenWeatherMap API");
+    }
+    free(resp);
+}
+
+int main(int argc, char **argv)
+{
+    int use24 = 1, fahrenheit = 0;
+    double interval = 3600.0;
+    const char *config_path = NULL;
+    /* Output is piped to waybar; flush each JSON line immediately even when
+     * stdout is not a terminal. */
+    setvbuf(stdout, NULL, _IONBF, 0);
+    for (int i = 1; i < argc; i++) {
+        if (!strcmp(argv[i], "--units")) {
+            if (i + 1 >= argc)
+                return 1;
+            if (!strcmp(argv[i + 1], "celsius")) {
+                fahrenheit = 0;
+                i++;
+            } else if (!strcmp(argv[i + 1], "fahrenheit")) {
+                fahrenheit = 1;
+                i++;
+            } else {
+                fprintf(stderr, "owm-weather: --units must be celsius or fahrenheit\n");
+                return 1;
+            }
+        } else if (!strcmp(argv[i], "--time-format")) {
+            if (i + 1 >= argc)
+                return 1;
+            if (!strcmp(argv[i + 1], "12")) {
+                use24 = 0;
+                i++;
+            } else if (!strcmp(argv[i + 1], "24")) {
+                use24 = 1;
+                i++;
+            } else {
+                fprintf(stderr, "owm-weather: --time-format must be 12 or 24\n");
+                return 1;
+            }
+        } else if (!strcmp(argv[i], "--config")) {
+            if (i + 1 >= argc)
+                return 1;
+            config_path = argv[++i];
+        } else if (!strcmp(argv[i], "--interval")) {
+            if (i + 1 >= argc)
+                return 1;
+            interval = atof(argv[i + 1]);
+            if (interval <= 0) {
+                fprintf(stderr, "owm-weather: --interval must be positive\n");
+                return 1;
+            }
+            i++;
+        } else if (!strcmp(argv[i], "-F") || !strcmp(argv[i], "--fahrenheit")) {
+            fahrenheit = 1;
+        } else if (!strcmp(argv[i], "-A") || !strcmp(argv[i], "--ampm")) {
+            use24 = 0;
+        } else if (!strcmp(argv[i], "-h") || !strcmp(argv[i], "--help")) {
+            usage();
+            return 0;
+        } else {
+            fprintf(stderr, "owm-weather: unexpected argument: %s\n", argv[i]);
+            return 1;
+        }
+    }
+
+    char path[PATH_MAX];
+    if (config_path) {
+        snprintf(path, sizeof path, "%s", config_path);
+    } else {
+        const char *home = getenv("HOME");
+        if (!home) {
+            emit_error("no HOME set");
+            return 0;
+        }
+        snprintf(path, sizeof path, "%s/.config/owm-weather/config", home);
+    }
+
+    for (;;) {
+        struct config cfg = {0};
+        const char *reason = NULL;
+        if (load_config(path, &cfg) != 0)
+            reason = "cannot open config file";
+        else if (!cfg.have_key)
+            reason = "missing api_key in config file";
+        else if (!cfg.have_lat || !is_number(cfg.lat))
+            reason = "missing or invalid lat in config file";
+        else if (!cfg.have_lon || !is_number(cfg.lon))
+            reason = "missing or invalid lon in config file";
+        if (reason)
+            emit_error(reason);
+        else
+            do_fetch(&cfg, fahrenheit, use24);
+        sleep_seconds(interval);
+    }
+}
