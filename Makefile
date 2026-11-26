@@ -4,13 +4,13 @@ LDLIBS  = -lssl -lcrypto
 
 .PHONY: all install clean
 
-all: owm-weather
+all: owmbar
 
-owm-weather: owm-weather.c
+owmbar: owmbar.c
 	$(CC) $(CFLAGS) -o $@ $< $(LDLIBS)
 
-install: owm-weather
-	install -Dm755 owm-weather "${HOME}/.local/bin/owm-weather"
+install: owmbar
+	install -Dm755 owmbar "${HOME}/.local/bin/owmbar"
 
 clean:
-	rm -f owm-weather
+	rm -f owmbar
