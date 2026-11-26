@@ -11,6 +11,7 @@ owmbar: owmbar.c
 
 install: owmbar
 	install -Dm755 owmbar "${HOME}/.local/bin/owmbar"
+	install -Dm644 owmbar.1 "${HOME}/.local/share/man/man1/owmbar.1"
 
 clean:
 	rm -f owmbar

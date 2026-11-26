@@ -3,7 +3,7 @@
  * Fetches https://api.openweathermap.org/data/2.5/weather over TLS, then prints
  * one line of JSON suitable for waybar custom-script modules:
  *
- *   {"text":"⛅ 23°C","class":"weather-light_rain","tooltip":"<b>Light rain</b>\nFeels like: 21°C\nWind: 3.2 m/s\nHumidity: 64%\nLondon\nObserved: 14:35"}
+ *   {"text":"⛅ 23°C","class":"weather-light_rain","tooltip":"<b>Light rain</b>\nFeels like: 21°C\nWind: 3.2 m/s\nHumidity: 64%\nLondon\nObserved: 14:35\nForecast:\nFri: 23°C ☀️\nSat: 21°C 🌧️\nSun: 19°C ⛈️"}
  *
  * The API key and location come from a config file (KEY=VALUE lines):
  *
@@ -354,6 +354,106 @@ static int resolve_ip_location(char *lat, size_t lat_sz, char *lon, size_t lon_s
     return rc;
 }
 
+/* --- forecast ------------------------------------------------------------ */
+
+struct day_forecast {
+    char date[11]; /* YYYY-MM-DD */
+    char day[4];   /* e.g. "Fri" */
+    double temp;
+    char icon[16];
+    int have, noon_diff;
+};
+
+/* like get_num, but only search within [from, to) */
+static int get_num_bounded(const char *from, const char *to, const char *key, double *out)
+{
+    const char *p = strstr(from, key);
+    if (!p || p + strlen(key) >= to)
+        return -1;
+    p = strchr(p + strlen(key), ':');
+    if (!p || p >= to)
+        return -1;
+    *out = strtod(p + 1, NULL);
+    return 0;
+}
+
+/*
+ * Fetch the 5-day forecast (3-hour steps) and pick one block per day
+ * (the one closest to noon) for the first 3 days. Returns the number
+ * of days filled (0-3).
+ */
+static int fetch_forecast(const char *host, const char *port, const char *path,
+                          struct day_forecast *days)
+{
+    char *body;
+    if (fetch_json(host, port, path, &body) != 0)
+        return 0;
+
+    for (int i = 0; i < 3; i++)
+        days[i].have = 0;
+
+    int ndays = 0;
+    const char *p = body;
+    while (p) {
+        p = strstr(p, "\"dt\":");
+        if (!p)
+            break;
+        const char *next = strstr(p + 5, "\"dt\":");
+        const char *end = next ? next : body + strlen(body);
+
+        double dt;
+        if (sscanf(p + 5, "%lf", &dt) != 1)
+            goto next_entry;
+        time_t ts = (time_t)dt;
+        struct tm tmt;
+        if (!localtime_r(&ts, &tmt))
+            goto next_entry;
+
+        char date[11], day[4];
+        if (!strftime(date, sizeof date, "%Y-%m-%d", &tmt))
+            goto next_entry;
+        strftime(day, sizeof day, "%a", &tmt);
+
+        int i = -1;
+        for (int d = 0; d < 3; d++) {
+            if (days[d].have && strcmp(days[d].date, date) == 0) {
+                i = d;
+                break;
+            }
+        }
+        if (i == -1 && ndays < 3) {
+            for (int d = 0; d < 3; d++)
+                if (!days[d].have) {
+                    i = d;
+                    ndays++;
+                    break;
+                }
+        }
+        if (i == -1)
+            goto next_entry;
+
+        double temp;
+        if (get_num_bounded(p, end, "\"temp\"", &temp) != 0)
+            goto next_entry;
+        char icon[16] = "";
+        get_str_bounded(p, end, "\"icon\"", icon, sizeof icon);
+
+        int diff = abs(tmt.tm_hour - 12);
+        if (!days[i].have || diff < days[i].noon_diff) {
+            days[i].have = 1;
+            days[i].noon_diff = diff;
+            snprintf(days[i].date, sizeof days[i].date, "%s", date);
+            snprintf(days[i].day, sizeof days[i].day, "%s", day);
+            days[i].temp = temp;
+            snprintf(days[i].icon, sizeof days[i].icon, "%s", icon);
+        }
+    next_entry:
+        p = next;
+    }
+    free(body);
+    return ndays;
+}
+
 static void print_json_escaped(const char *s)
 {
     for (; *s; s++) {
@@ -539,6 +639,25 @@ static void do_fetch(const struct config *cfg, int fahrenheit, int use24)
     }
     tl = append(tip, sizeof tip, tl, "Observed: ");
     tl = append(tip, sizeof tip, tl, tbuf);
+
+    char fquery[512];
+    snprintf(fquery, sizeof fquery,
+             "/data/2.5/forecast?lat=%s&lon=%s&appid=%s&units=%s",
+             lat, lon, cfg->api_key, fahrenheit ? "imperial" : "metric");
+    struct day_forecast days[3];
+    int ndays = fetch_forecast(HOST, PORT, fquery, days);
+    if (ndays > 0) {
+        tl = append(tip, sizeof tip, tl, "\nForecast:\n");
+        for (int d = 0; d < ndays; d++) {
+            char line[64];
+            snprintf(line, sizeof line, "%s: %d%s %s",
+                     days[d].day,
+                     (int)(days[d].temp + (days[d].temp >= 0 ? 0.5 : -0.5)),
+                     unit, owm_icon_lookup(days[d].icon));
+            tl = append(tip, sizeof tip, tl, line);
+            tl = append(tip, sizeof tip, tl, "\n");
+        }
+    }
 
     fputs("{\"text\":\"", stdout);
     fputs(owm_icon_lookup(icon), stdout);
