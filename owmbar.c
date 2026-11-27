@@ -409,42 +409,436 @@ static int fetch_json(const char *host, const char *port, const char *path,
     return ok ? -2 : -1;
 }
 
-/* --- JSON helpers ------------------------------------------------------ */
+/* --- JSON parser ------------------------------------------------------- */
 
-/* copy the JSON string value following "key": from [from, to) into `out` */
-static int get_str_bounded(const char *from, const char *to,
-                           const char *key, char *out, size_t outsz)
+enum json_type { JSON_NULL, JSON_BOOL, JSON_NUMBER, JSON_STRING, JSON_ARRAY, JSON_OBJECT };
+
+struct json_value;
+
+struct json_member {
+    char *key;                 /* malloc'd, unescaped */
+    struct json_value *value;
+};
+
+struct json_value {
+    enum json_type type;
+    union {
+        double number;
+        int boolean;
+        char *string;          /* malloc'd, NUL-terminated, unescaped */
+        struct json_value **items;   /* array: nitems elements */
+        struct json_member *members; /* object: nmembers members */
+    };
+    size_t nitems;    /* arrays */
+    size_t nmembers;  /* objects */
+};
+
+/* Free a parsed JSON value tree recursively. */
+static void json_free(struct json_value *v)
 {
-    const char *p = strstr(from, key);
-    if (!p || p >= to)
-        return -1;
-    p = strchr(p + strlen(key), ':');
-    if (!p || p >= to)
-        return -1;
-    p = strchr(p + 1, '"');
-    if (!p || p >= to)
-        return -1;
-    p++;
-    size_t i = 0;
-    while (p[i] && p[i] != '"' && p[i] != '\\' && i + 1 < outsz) {
-        out[i] = p[i];
-        i++;
+    if (!v)
+        return;
+    switch (v->type) {
+    case JSON_STRING:
+        free(v->string);
+        break;
+    case JSON_ARRAY:
+        for (size_t i = 0; i < v->nitems; i++)
+            json_free(v->items[i]);
+        free(v->items);
+        break;
+    case JSON_OBJECT:
+        for (size_t i = 0; i < v->nmembers; i++) {
+            free(v->members[i].key);
+            json_free(v->members[i].value);
+        }
+        free(v->members);
+        break;
+    default:
+        break;
     }
-    out[i] = 0;
+    free(v);
+}
+
+/* Skip whitespace. */
+static void json_skip_ws(const char **p, const char *end)
+{
+    while (*p < end && (**p == ' ' || **p == '\t' || **p == '\n' || **p == '\r'))
+        (*p)++;
+}
+
+/* Value of a hex digit, or -1. */
+static int json_hexval(char c)
+{
+    if (c >= '0' && c <= '9')
+        return c - '0';
+    if (c >= 'a' && c <= 'f')
+        return c - 'a' + 10;
+    if (c >= 'A' && c <= 'F')
+        return c - 'A' + 10;
+    return -1;
+}
+
+/* Encode codepoint cp as UTF-8 into out; returns the number of bytes written. */
+static int json_encode_utf8(unsigned int cp, char *out)
+{
+    if (cp < 0x80) {
+        out[0] = (char)cp;
+        return 1;
+    } else if (cp < 0x800) {
+        out[0] = (char)(0xC0 | (cp >> 6));
+        out[1] = (char)(0x80 | (cp & 0x3F));
+        return 2;
+    } else if (cp < 0x10000) {
+        out[0] = (char)(0xE0 | (cp >> 12));
+        out[1] = (char)(0x80 | ((cp >> 6) & 0x3F));
+        out[2] = (char)(0x80 | (cp & 0x3F));
+        return 3;
+    } else {
+        out[0] = (char)(0xF0 | (cp >> 18));
+        out[1] = (char)(0x80 | ((cp >> 12) & 0x3F));
+        out[2] = (char)(0x80 | ((cp >> 6) & 0x3F));
+        out[3] = (char)(0x80 | (cp & 0x3F));
+        return 4;
+    }
+}
+
+/*
+ * Parse a JSON string value. *p points at the opening quote; on success it is
+ * advanced past the closing quote and *out receives a malloc'd, unescaped,
+ * NUL-terminated string. Returns 0 on success, -1 on malformed input.
+ */
+static int json_parse_string(const char **p, const char *end, char **out)
+{
+    const char *s = *p;
+    if (s >= end || *s != '"')
+        return -1;
+    s++;
+    size_t cap = 32, len = 0;
+    char *buf = malloc(cap);
+    if (!buf)
+        return -1;
+    int closed = 0;
+    while (s < end) {
+        char c = *s;
+        if (c == '"') {
+            s++;
+            closed = 1;
+            break;
+        }
+        if (c != '\\') {
+            /* raw byte (incl. multi-byte UTF-8); grow and copy */
+            if (len + 1 >= cap) {
+                cap *= 2;
+                char *nb = realloc(buf, cap);
+                if (!nb) { free(buf); return -1; }
+                buf = nb;
+            }
+            buf[len++] = c;
+            s++;
+            continue;
+        }
+        /* escape sequence */
+        s++;
+        if (s >= end)
+            goto fail;
+        char e = *s;
+        unsigned int cp;
+        switch (e) {
+        case '"':  cp = '"'; s++; break;
+        case '\\': cp = '\\'; s++; break;
+        case '/':  cp = '/'; s++; break;
+        case 'b':  cp = '\b'; s++; break;
+        case 'f':  cp = '\f'; s++; break;
+        case 'n':  cp = '\n'; s++; break;
+        case 'r':  cp = '\r'; s++; break;
+        case 't':  cp = '\t'; s++; break;
+        case 'u':
+            if (s + 4 >= end)
+                goto fail;
+            cp = 0;
+            for (int i = 0; i < 4; i++) {
+                int h = json_hexval(s[1 + i]);
+                if (h < 0)
+                    goto fail;
+                cp = (cp << 4) | (unsigned int)h;
+            }
+            s += 5;
+            /* surrogate pair? */
+            if (cp >= 0xD800 && cp <= 0xDBFF) {
+                if (s + 5 >= end || *s != '\\' || s[1] != 'u')
+                    goto fail;
+                unsigned int lo = 0;
+                for (int i = 0; i < 4; i++) {
+                    int h = json_hexval(s[2 + i]);
+                    if (h < 0)
+                        goto fail;
+                    lo = (lo << 4) | (unsigned int)h;
+                }
+                if (lo < 0xDC00 || lo > 0xDFFF)
+                    goto fail;
+                cp = 0x10000 + ((cp - 0xD800) << 10) + (lo - 0xDC00);
+                s += 6;
+            }
+            break;
+        default:
+            goto fail;
+        }
+        char enc[4];
+        int n = json_encode_utf8(cp, enc);
+        if (len + (size_t)n + 1 >= cap) {
+            cap *= 2;
+            char *nb = realloc(buf, cap);
+            if (!nb) { free(buf); return -1; }
+            buf = nb;
+        }
+        memcpy(buf + len, enc, n);
+        len += (size_t)n;
+    }
+    if (!closed)
+        goto fail;
+    buf[len] = 0;
+    *out = buf;
+    *p = s;
+    return 0;
+fail:
+    free(buf);
+    return -1;
+}
+
+/* Parse a JSON number starting at *p (a digit or '-'); advances *p past it. */
+static int json_parse_number(const char **p, const char *end, double *out)
+{
+    const char *s = *p;
+    if (s >= end || (*s != '-' && (*s < '0' || *s > '9')))
+        return -1;
+    const char *start = s;
+    while (s < end && (*s == '-' || *s == '+' || *s == '.' || *s == 'e' || *s == 'E' ||
+                       (*s >= '0' && *s <= '9')))
+        s++;
+    size_t len = (size_t)(s - start);
+    char tmp[64];
+    if (len >= sizeof tmp)
+        return -1;
+    memcpy(tmp, start, len);
+    tmp[len] = 0;
+    char *endp;
+    double v = strtod(tmp, &endp);
+    if (endp != tmp + len)
+        return -1;
+    *out = v;
+    *p = s;
     return 0;
 }
 
-/* copy the JSON number value following "key": from [from, to) into *out */
-static int get_num_bounded(const char *from, const char *to, const char *key,
-                           double *out)
+/*
+ * Parse a JSON value starting at *p (after skipping whitespace); advances *p
+ * past it and sets *out to the malloc'd value. Returns 0 on success, -1 on
+ * malformed input (and frees any partial allocation).
+ */
+static int json_parse_value(const char **p, const char *end, struct json_value **out)
 {
-    const char *p = strstr(from, key);
-    if (!p || p + strlen(key) >= to)
+    json_skip_ws(p, end);
+    const char *s = *p;
+    if (s >= end)
         return -1;
-    p = strchr(p + strlen(key), ':');
-    if (!p || p >= to)
+    char c = *s;
+
+    struct json_value *v = malloc(sizeof *v);
+    if (!v)
         return -1;
-    *out = strtod(p + 1, NULL);
+
+    int rc = -1;
+    switch (c) {
+    case '{':
+        v->type = JSON_OBJECT;
+        v->nmembers = 0;
+        v->members = NULL;
+        s++;
+        json_skip_ws(&s, end);
+        if (s < end && *s == '}') {
+            s++;
+            rc = 0;
+        } else {
+            for (;;) {
+                json_skip_ws(&s, end);
+                if (s >= end || *s != '"')
+                    break;
+                char *key = NULL;
+                if (json_parse_string(&s, end, &key) != 0)
+                    break;
+                json_skip_ws(&s, end);
+                if (s >= end || *s != ':') {
+                    free(key);
+                    break;
+                }
+                s++;
+                struct json_value *val = NULL;
+                if (json_parse_value(&s, end, &val) != 0) {
+                    free(key);
+                    break;
+                }
+                v->members = realloc(v->members, (v->nmembers + 1) * sizeof *v->members);
+                if (!v->members) {
+                    free(key);
+                    json_free(val);
+                    break;
+                }
+                v->members[v->nmembers].key = key;
+                v->members[v->nmembers].value = val;
+                v->nmembers++;
+                json_skip_ws(&s, end);
+                if (s < end && *s == ',') {
+                    s++;
+                    continue;
+                }
+                if (s < end && *s == '}') {
+                    s++;
+                    rc = 0;
+                    break;
+                }
+                break; /* unexpected character */
+            }
+        }
+        if (rc == 0) {
+            *p = s;
+            *out = v;
+        }
+        break;
+    case '[':
+        v->type = JSON_ARRAY;
+        v->nitems = 0;
+        v->items = NULL;
+        s++;
+        json_skip_ws(&s, end);
+        if (s < end && *s == ']') {
+            s++;
+            rc = 0;
+        } else {
+            for (;;) {
+                json_skip_ws(&s, end);
+                struct json_value *item = NULL;
+                if (json_parse_value(&s, end, &item) != 0)
+                    break;
+                v->items = realloc(v->items, (v->nitems + 1) * sizeof *v->items);
+                if (!v->items) {
+                    json_free(item);
+                    break;
+                }
+                v->items[v->nitems++] = item;
+                json_skip_ws(&s, end);
+                if (s < end && *s == ',') {
+                    s++;
+                    continue;
+                }
+                if (s < end && *s == ']') {
+                    s++;
+                    rc = 0;
+                    break;
+                }
+                break; /* unexpected character */
+            }
+        }
+        if (rc == 0) {
+            *p = s;
+            *out = v;
+        }
+        break;
+    case '"':
+        if (json_parse_string(&s, end, &v->string) == 0) {
+            v->type = JSON_STRING;
+            *p = s;
+            *out = v;
+            rc = 0;
+        }
+        break;
+    case 't':
+        if (s + 4 <= end && strncmp(s, "true", 4) == 0) {
+            v->type = JSON_BOOL;
+            v->boolean = 1;
+            s += 4;
+            *p = s;
+            *out = v;
+            rc = 0;
+        }
+        break;
+    case 'f':
+        if (s + 5 <= end && strncmp(s, "false", 5) == 0) {
+            v->type = JSON_BOOL;
+            v->boolean = 0;
+            s += 5;
+            *p = s;
+            *out = v;
+            rc = 0;
+        }
+        break;
+    case 'n':
+        if (s + 4 <= end && strncmp(s, "null", 4) == 0) {
+            v->type = JSON_NULL;
+            s += 4;
+            *p = s;
+            *out = v;
+            rc = 0;
+        }
+        break;
+    default:
+        v->type = JSON_NUMBER;
+        if (json_parse_number(&s, end, &v->number) == 0) {
+            *p = s;
+            *out = v;
+            rc = 0;
+        }
+        break;
+    }
+
+    if (rc != 0)
+        json_free(v);
+    return rc;
+}
+
+/* Parse a complete JSON document [s, s+len) into a tree. Returns 0 on success. */
+static int json_parse(const char *s, size_t len, struct json_value **out)
+{
+    const char *end = s + len;
+    struct json_value *v = NULL;
+    if (json_parse_value(&s, end, &v) != 0)
+        return -1;
+    json_skip_ws(&s, end);
+    if (s != end) {
+        json_free(v);
+        return -1;
+    }
+    *out = v;
+    return 0;
+}
+
+/* Return the value of member `key` in object v, or NULL if absent. */
+static const struct json_value *json_obj_get(const struct json_value *v, const char *key)
+{
+    if (!v || v->type != JSON_OBJECT)
+        return NULL;
+    for (size_t i = 0; i < v->nmembers; i++)
+        if (strcmp(v->members[i].key, key) == 0)
+            return v->members[i].value;
+    return NULL;
+}
+
+/* Return the string value of member `key` in object v, or NULL. */
+static const char *json_obj_str(const struct json_value *v, const char *key)
+{
+    const struct json_value *m = json_obj_get(v, key);
+    if (!m || m->type != JSON_STRING)
+        return NULL;
+    return m->string;
+}
+
+/* Return 0 on success (sets *out), -1 if the member is absent or not a number. */
+static int json_obj_num(const struct json_value *v, const char *key, double *out)
+{
+    const struct json_value *m = json_obj_get(v, key);
+    if (!m || m->type != JSON_NUMBER)
+        return -1;
+    *out = m->number;
     return 0;
 }
 
@@ -465,18 +859,26 @@ static int resolve_ip_location(char *lat, size_t lat_sz, char *lon, size_t lon_s
     char *body;
     if (fetch_json("ipinfo.io", "443", "/", &body, NULL) != 0)
         return -1;
-    char loc[64] = "";
+    struct json_value *root = NULL;
     int rc = -1;
-    if (get_str_bounded(body, body + strlen(body), "\"loc\"", loc, sizeof loc) == 0) {
-        char *comma = strchr(loc, ',');
-        if (comma) {
-            *comma = 0;
-            if (is_number(loc) && is_number(comma + 1)) {
-                snprintf(lat, lat_sz, "%s", loc);
-                snprintf(lon, lon_sz, "%s", comma + 1);
-                rc = 0;
+    if (json_parse(body, strlen(body), &root) == 0) {
+        const char *loc = json_obj_str(root, "loc");
+        if (loc) {
+            const char *comma = strchr(loc, ',');
+            if (comma) {
+                size_t lat_len = (size_t)(comma - loc);
+                size_t lon_len = strlen(comma + 1);
+                if (lat_len < lat_sz && lon_len < lon_sz) {
+                    memcpy(lat, loc, lat_len);
+                    lat[lat_len] = 0;
+                    memcpy(lon, comma + 1, lon_len);
+                    lon[lon_len] = 0;
+                    if (is_number(lat) && is_number(lon))
+                        rc = 0;
+                }
             }
         }
+        json_free(root);
     }
     free(body);
     return rc;
@@ -571,67 +973,70 @@ static int fetch_forecast(const char *host, const char *port, const char *path,
     if (fetch_json(host, port, path, &body, NULL) != 0)
         return 0;
 
+    struct json_value *root = NULL;
+    if (json_parse(body, strlen(body), &root) != 0) {
+        free(body);
+        return 0;
+    }
+
     struct day_forecast all[6];
     for (int i = 0; i < 6; i++)
         all[i].nblocks = 0;
 
     int ndays = 0;
-    const char *p = body;
-    while (p) {
-        p = strstr(p, "\"dt\":");
-        if (!p)
-            break;
-        const char *next = strstr(p + 5, "\"dt\":");
-        const char *end = next ? next : body + strlen(body);
+    const struct json_value *list = json_obj_get(root, "list");
+    if (list && list->type == JSON_ARRAY) {
+        for (size_t e = 0; e < list->nitems; e++) {
+            const struct json_value *el = list->items[e];
+            double dt, temp;
+            if (json_obj_num(el, "dt", &dt) != 0)
+                continue;
+            time_t ts = (time_t)dt;
+            struct tm tmt;
+            if (!localtime_r(&ts, &tmt))
+                continue;
 
-        double dt;
-        if (sscanf(p + 5, "%lf", &dt) != 1)
-            goto next_entry;
-        time_t ts = (time_t)dt;
-        struct tm tmt;
-        if (!localtime_r(&ts, &tmt))
-            goto next_entry;
+            char date[11];
+            if (!strftime(date, sizeof date, "%Y-%m-%d", &tmt))
+                continue;
 
-        char date[11];
-        if (!strftime(date, sizeof date, "%Y-%m-%d", &tmt))
-            goto next_entry;
-
-        int i = -1;
-        for (int d = 0; d < 6; d++) {
-            if (all[d].nblocks > 0 && strcmp(all[d].date, date) == 0) {
-                i = d;
-                break;
-            }
-        }
-        if (i == -1 && ndays < 6) {
-            for (int d = 0; d < 6; d++)
-                if (all[d].nblocks == 0) {
+            int i = -1;
+            for (int d = 0; d < 6; d++) {
+                if (all[d].nblocks > 0 && strcmp(all[d].date, date) == 0) {
                     i = d;
-                    ndays++;
-                    snprintf(all[i].date, sizeof all[i].date, "%s", date);
-                    all[i].tmt = tmt;
                     break;
                 }
-        }
-        if (i == -1)
-            goto next_entry;
+            }
+            if (i == -1 && ndays < 6) {
+                for (int d = 0; d < 6; d++)
+                    if (all[d].nblocks == 0) {
+                        i = d;
+                        ndays++;
+                        snprintf(all[i].date, sizeof all[i].date, "%s", date);
+                        all[i].tmt = tmt;
+                        break;
+                    }
+            }
+            if (i == -1)
+                continue;
 
-        double temp;
-        if (get_num_bounded(p, end, "\"temp\"", &temp) != 0)
-            goto next_entry;
-        char icon[16] = "";
-        get_str_bounded(p, end, "\"icon\"", icon, sizeof icon);
+            if (json_obj_num(json_obj_get(el, "main"), "temp", &temp) != 0)
+                continue;
+            const struct json_value *w = json_obj_get(el, "weather");
+            const char *icon = NULL;
+            if (w && w->type == JSON_ARRAY && w->nitems > 0)
+                icon = json_obj_str(w->items[0], "icon");
 
-        if (all[i].nblocks < 8) {
-            struct forecast_block *blk = &all[i].blocks[all[i].nblocks];
-            blk->tmt = tmt;
-            blk->temp = temp;
-            snprintf(blk->icon, sizeof blk->icon, "%s", icon);
-            all[i].nblocks++;
+            if (all[i].nblocks < 8) {
+                struct forecast_block *blk = &all[i].blocks[all[i].nblocks];
+                blk->tmt = tmt;
+                blk->temp = temp;
+                snprintf(blk->icon, sizeof blk->icon, "%s", icon ? icon : "");
+                all[i].nblocks++;
+            }
         }
-    next_entry:
-        p = next;
     }
+    json_free(root);
     free(body);
 
     /* Skip a partial first day so every shown day starts from midnight. */
@@ -900,30 +1305,51 @@ static void do_fetch(const struct config *cfg, int fahrenheit, int use24,
     double temp = 0, feels = 0, humidity = 0, wind = 0, dt = 0, cod = -1, pressure = 0, visibility = 0, deg = 0, sunrise = 0, sunset = 0;
     char icon[16] = "", desc[128] = "", name[64] = "";
 
-    if (get_num_bounded(body, body + strlen(body), "\"temp\"", &temp) != 0 ||
-        get_num_bounded(body, body + strlen(body), "\"feels_like\"", &feels) != 0 ||
-        get_num_bounded(body, body + strlen(body), "\"cod\"", &cod) != 0 || cod != 200) {
+    struct json_value *root = NULL;
+    if (json_parse(body, strlen(body), &root) != 0 ||
+        json_obj_num(root, "cod", &cod) != 0 || cod != 200) {
         emit_error("bad response from OpenWeatherMap API");
+        json_free(root);
         free(body);
         return;
     }
-    int ok_hum = get_num_bounded(body, body + strlen(body), "\"humidity\"", &humidity) == 0;
-    int ok_wind = get_num_bounded(body, body + strlen(body), "\"speed\"", &wind) == 0;
-    int ok_pres = get_num_bounded(body, body + strlen(body), "\"pressure\"", &pressure) == 0;
-    int ok_vis = get_num_bounded(body, body + strlen(body), "\"visibility\"", &visibility) == 0;
-    int ok_deg = get_num_bounded(body, body + strlen(body), "\"deg\"", &deg) == 0;
-    get_num_bounded(body, body + strlen(body), "\"dt\"", &dt);
-    get_num_bounded(body, body + strlen(body), "\"sunrise\"", &sunrise);
-    get_num_bounded(body, body + strlen(body), "\"sunset\"", &sunset);
-    get_str_bounded(body, body + strlen(body), "\"name\"", name, sizeof name);
 
-    const char *w = strstr(body, "\"weather\"");
-    const char *wobj = w ? strchr(w, '{') : NULL;
-    const char *wend = wobj ? strchr(wobj, '}') : NULL;
-    if (wobj && wend) {
-        get_str_bounded(wobj, wend, "\"icon\"", icon, sizeof icon);
-        get_str_bounded(wobj, wend, "\"description\"", desc, sizeof desc);
+    /* The current API nests measurements: temperature/humidity/pressure under
+     * "main", wind under "wind", sunrise/sunset under "sys". */
+    const struct json_value *main = json_obj_get(root, "main");
+    const struct json_value *wind_obj = json_obj_get(root, "wind");
+    const struct json_value *sys = json_obj_get(root, "sys");
+
+    if (json_obj_num(main, "temp", &temp) != 0 ||
+        json_obj_num(main, "feels_like", &feels) != 0) {
+        emit_error("bad response from OpenWeatherMap API");
+        json_free(root);
+        free(body);
+        return;
     }
+    int ok_hum = json_obj_num(main, "humidity", &humidity) == 0;
+    int ok_wind = json_obj_num(wind_obj, "speed", &wind) == 0;
+    int ok_pres = json_obj_num(main, "pressure", &pressure) == 0;
+    int ok_vis = json_obj_num(root, "visibility", &visibility) == 0;
+    int ok_deg = json_obj_num(wind_obj, "deg", &deg) == 0;
+    json_obj_num(root, "dt", &dt);
+    json_obj_num(sys, "sunrise", &sunrise);
+    json_obj_num(sys, "sunset", &sunset);
+    const char *name_str = json_obj_str(root, "name");
+    if (name_str)
+        snprintf(name, sizeof name, "%s", name_str);
+
+    const struct json_value *weather = json_obj_get(root, "weather");
+    if (weather && weather->type == JSON_ARRAY && weather->nitems > 0) {
+        const struct json_value *wobj = weather->items[0];
+        const char *icon_str = json_obj_str(wobj, "icon");
+        const char *desc_str = json_obj_str(wobj, "description");
+        if (icon_str)
+            snprintf(icon, sizeof icon, "%s", icon_str);
+        if (desc_str)
+            snprintf(desc, sizeof desc, "%s", desc_str);
+    }
+    json_free(root);
 
     const char *unit = fahrenheit ? "°F" : "°C";
     const char *wind_unit = fahrenheit ? "mph" : "m/s";
