@@ -53,7 +53,8 @@ Tooltip:
 The forecast covers the next 3 days; each day lists all 3-hour blocks with
 the temperature and icon. Each day starts from the first block after
 midnight (the API grid is aligned to UTC, so the first block is not always
-00:00 in your local timezone).
+00:00 in your local timezone). Times follow the `--time-format` option
+(24-hour or 12-hour).
 
 ## Configuration
 

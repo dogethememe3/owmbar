@@ -456,7 +456,7 @@ static int load_location_cache(const char *config_path, char *lat, size_t lat_sz
 /* --- forecast ------------------------------------------------------------ */
 
 struct forecast_block {
-    int hour;
+    struct tm tmt;
     double temp;
     char icon[16];
 };
@@ -550,7 +550,7 @@ static int fetch_forecast(const char *host, const char *port, const char *path,
 
         if (all[i].nblocks < 8) {
             struct forecast_block *blk = &all[i].blocks[all[i].nblocks];
-            blk->hour = tmt.tm_hour;
+            blk->tmt = tmt;
             blk->temp = temp;
             snprintf(blk->icon, sizeof blk->icon, "%s", icon);
             all[i].nblocks++;
@@ -778,9 +778,11 @@ static void do_fetch(const struct config *cfg, int fahrenheit, int use24,
             tl = append(tip, sizeof tip, tl, days[d].day);
             tl = append(tip, sizeof tip, tl, ":\n");
             for (int b = 0; b < days[d].nblocks; b++) {
+                char tbuf[16];
+                fmt_time(&days[d].blocks[b].tmt, use24, tbuf, sizeof tbuf);
                 char lbuf[64];
-                snprintf(lbuf, sizeof lbuf, "  %02d: %d%s %s\n",
-                         days[d].blocks[b].hour,
+                snprintf(lbuf, sizeof lbuf, "  %s %d%s %s\n",
+                         tbuf,
                          (int)(days[d].blocks[b].temp + (days[d].blocks[b].temp >= 0 ? 0.5 : -0.5)),
                          unit, owm_icon_lookup(days[d].blocks[b].icon));
                 tl = append(tip, sizeof tip, tl, lbuf);
