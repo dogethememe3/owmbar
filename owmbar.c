@@ -1011,9 +1011,9 @@ static void do_fetch(const struct config *cfg, int fahrenheit, int use24,
             colw[d] = (int)utf8_charlen(header[d]);
             for (int b = 0; b < nrows; b++) {
                 if (b < days[d].nblocks)
-                    snprintf(cell[d][b], sizeof cell[d][b], "%4d%s",
+                    snprintf(cell[d][b], sizeof cell[d][b], "%4d%s %s",
                              (int)(days[d].blocks[b].temp + (days[d].blocks[b].temp >= 0 ? 0.5 : -0.5)),
-                             unit);
+                             unit, owm_icon_lookup(days[d].blocks[b].icon));
                 else
                     cell[d][b][0] = 0;
                 if ((int)utf8_charlen(cell[d][b]) > colw[d])
