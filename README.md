@@ -63,12 +63,12 @@ See `owmbar(1)` for the full option reference and defaults.
 
 ## Compilation
 
-Requires only `libc` and the OpenSSL development headers
-(`libssl-dev` / `libcrypto-dev` on Debian/Ubuntu).
+Requires only `libc` and the OpenSSL development headers (`libssl` on Arch
+Linux).
 
     make            # builds ./owmbar
     make install    # installs to ~/.local/bin/owmbar and the man page
 
 Or by hand:
 
-    cc -O2 -Wall -Wextra -o owmbar owmbar.c -lssl -lcrypto
+    cc -O2 -Wall -Wextra -o owmbar owmbar.c -lssl -lcrypto -pthread
