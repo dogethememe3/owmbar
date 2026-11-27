@@ -754,6 +754,8 @@ static void do_fetch(const struct config *cfg, int fahrenheit, int use24,
 
     char cls[64] = "";
     css_class_from(desc, cls, sizeof cls);
+    if (desc[0])
+        desc[0] = (char)toupper((unsigned char)desc[0]);
 
     static char tip[4096];
     int tl = 0;
@@ -766,6 +768,10 @@ static void do_fetch(const struct config *cfg, int fahrenheit, int use24,
 
     tl = append(tip, sizeof tip, tl, "<b>");
     tl = append(tip, sizeof tip, tl, desc[0] ? desc : "Unknown");
+    if (name[0]) {
+        tl = append(tip, sizeof tip, tl, " in ");
+        tl = append(tip, sizeof tip, tl, name);
+    }
     tl = append(tip, sizeof tip, tl, "</b>\n");
     tl = append(tip, sizeof tip, tl, "Feels like: ");
     tl = append(tip, sizeof tip, tl, fb);
@@ -780,10 +786,6 @@ static void do_fetch(const struct config *cfg, int fahrenheit, int use24,
         tl = append(tip, sizeof tip, tl, "Humidity: ");
         tl = append(tip, sizeof tip, tl, hbuf);
         tl = append(tip, sizeof tip, tl, "%\n");
-    }
-    if (name[0]) {
-        tl = append(tip, sizeof tip, tl, name);
-        tl = append(tip, sizeof tip, tl, "\n");
     }
     tl = append(tip, sizeof tip, tl, "Observed: ");
     tl = append(tip, sizeof tip, tl, tbuf);
