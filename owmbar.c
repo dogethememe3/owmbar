@@ -716,7 +716,7 @@ static void do_fetch(const struct config *cfg, int fahrenheit, int use24,
         return;
     }
 
-    double temp = 0, feels = 0, humidity = 0, wind = 0, dt = 0, cod = -1, pressure = 0, visibility = 0;
+    double temp = 0, feels = 0, humidity = 0, wind = 0, dt = 0, cod = -1, pressure = 0, visibility = 0, deg = 0;
     char icon[16] = "", desc[128] = "", name[64] = "";
 
     if (get_num(body, "\"temp\"", &temp) != 0 ||
@@ -730,6 +730,7 @@ static void do_fetch(const struct config *cfg, int fahrenheit, int use24,
     int ok_wind = get_num(body, "\"speed\"", &wind) == 0;
     int ok_pres = get_num(body, "\"pressure\"", &pressure) == 0;
     int ok_vis = get_num(body, "\"visibility\"", &visibility) == 0;
+    int ok_deg = get_num(body, "\"deg\"", &deg) == 0;
     get_num(body, "\"dt\"", &dt);
     get_str_from(body, "\"name\"", name, sizeof name);
 
@@ -764,7 +765,8 @@ static void do_fetch(const struct config *cfg, int fahrenheit, int use24,
     char fb[16], wb[32], hbuf[16], pbuf[16], vbuf[16];
     snprintf(fb, sizeof fb, "%d", f);
     if (ok_wind && wind > 0)
-        snprintf(wb, sizeof wb, "%.1f %s", wind, wind_unit);
+        snprintf(wb, sizeof wb, ok_deg ? "%.1f %s from %.0f°" : "%.1f %s",
+                 wind, wind_unit, deg);
     if (ok_hum && humidity >= 0 && humidity <= 100)
         snprintf(hbuf, sizeof hbuf, "%d", (int)humidity);
 
