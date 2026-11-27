@@ -716,7 +716,7 @@ static void do_fetch(const struct config *cfg, int fahrenheit, int use24,
         return;
     }
 
-    double temp = 0, feels = 0, humidity = 0, wind = 0, dt = 0, cod = -1;
+    double temp = 0, feels = 0, humidity = 0, wind = 0, dt = 0, cod = -1, pressure = 0;
     char icon[16] = "", desc[128] = "", name[64] = "";
 
     if (get_num(body, "\"temp\"", &temp) != 0 ||
@@ -728,6 +728,7 @@ static void do_fetch(const struct config *cfg, int fahrenheit, int use24,
     }
     int ok_hum = get_num(body, "\"humidity\"", &humidity) == 0;
     int ok_wind = get_num(body, "\"speed\"", &wind) == 0;
+    int ok_pres = get_num(body, "\"pressure\"", &pressure) == 0;
     get_num(body, "\"dt\"", &dt);
     get_str_from(body, "\"name\"", name, sizeof name);
 
@@ -759,7 +760,7 @@ static void do_fetch(const struct config *cfg, int fahrenheit, int use24,
 
     static char tip[4096];
     int tl = 0;
-    char fb[16], wb[32], hbuf[16];
+    char fb[16], wb[32], hbuf[16], pbuf[16];
     snprintf(fb, sizeof fb, "%d", f);
     if (ok_wind && wind > 0)
         snprintf(wb, sizeof wb, "%.1f %s", wind, wind_unit);
@@ -786,6 +787,12 @@ static void do_fetch(const struct config *cfg, int fahrenheit, int use24,
         tl = append(tip, sizeof tip, tl, "Humidity: ");
         tl = append(tip, sizeof tip, tl, hbuf);
         tl = append(tip, sizeof tip, tl, "%\n");
+    }
+    if (ok_pres && pressure > 0) {
+        snprintf(pbuf, sizeof pbuf, "%d", (int)pressure);
+        tl = append(tip, sizeof tip, tl, "Pressure: ");
+        tl = append(tip, sizeof tip, tl, pbuf);
+        tl = append(tip, sizeof tip, tl, " hPa\n");
     }
     tl = append(tip, sizeof tip, tl, "Observed: ");
     tl = append(tip, sizeof tip, tl, tbuf);
