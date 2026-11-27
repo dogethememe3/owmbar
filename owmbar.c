@@ -846,17 +846,18 @@ static void do_fetch(const struct config *cfg, int fahrenheit, int use24,
     char *body = NULL;
     int status = 0;
     int rc = -1;
-    /* Retry connection failures so a brief API outage doesn't leave the
-     * module showing an error for a whole interval; other HTTP errors are
-     * deterministic and not retried. */
+    /* Retry connection failures and rate limits so a brief API outage or
+     * rate limit doesn't leave the module showing an error for a whole
+     * interval; other HTTP errors are deterministic and not retried. */
     for (int attempt = 0; attempt < 3; attempt++) {
         rc = fetch_json(HOST, PORT, query, &body, &status);
         if (rc == 0)
             break;
-        if (rc == -2)
+        int retry = (rc == -1) || (rc == -2 && status == 429);
+        if (!retry)
             break;
         if (attempt + 1 < 3)
-            sleep_seconds(5.0);
+            sleep_seconds(status == 429 ? 60.0 : 5.0);
     }
     if (rc == -1) {
         emit_error("cannot connect to api.openweathermap.org");
@@ -864,7 +865,9 @@ static void do_fetch(const struct config *cfg, int fahrenheit, int use24,
     }
     if (rc == -2) {
         char reason[96];
-        if (status > 0)
+        if (status == 429)
+            snprintf(reason, sizeof reason, "rate limited by OpenWeatherMap API (HTTP 429)");
+        else if (status > 0)
             snprintf(reason, sizeof reason,
                      "bad response from OpenWeatherMap API (HTTP %d)", status);
         else
