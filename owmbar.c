@@ -57,7 +57,16 @@ static const struct owm {
     {"03", "☁️",  "cloudy"},      {"04", "☁️",  "cloudy"},
     {"09", "🌧️", "raining"},     {"10", "🌦️", "light_rain"},
     {"11", "⛈️", "storm"},       {"13", "❄️",  "snow"},
-    {"50", "🌫️", "mist"},
+    {"45", "🌫️", "mist"},        {"48", "🌫️", "mist"},
+    {"50", "🌫️", "mist"},        {"51", "🌫️", "mist"},
+    {"52", "🌫️", "mist"},        {"53", "🌫️", "mist"},
+    {"70", "🌦️", "light_rain"},  {"71", "🌦️", "light_rain"},
+    {"72", "🌧️", "raining"},     {"73", "🌧️", "raining"},
+    {"74", "🌧️", "raining"},     {"75", "🌧️", "raining"},
+    {"76", "🌧️", "raining"},     {"77", "🌧️", "raining"},
+    {"80", "🌧️", "raining"},     {"81", "🌧️", "raining"},
+    {"82", "🌧️", "raining"},     {"95", "⛈️", "storm"},
+    {"96", "⛈️", "storm"},       {"99", "⛈️", "storm"},
 };
 
 static const char *owm_icon_lookup(const char *code)
