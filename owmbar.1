@@ -22,8 +22,9 @@ JSON per refresh, suitable for waybar custom-script modules:
 .PP
 The bar text contains the weather icon and the temperature only; the tooltip
 contains the description, feels-like temperature, wind, humidity, city,
-observation time, and a 3-day forecast (the day name on its own line, followed
-by one line per 3-hour block: time, temperature and icon).
+observation time, and a 3-day forecast (each day starting from the first
+block after midnight, with the day name on its own line, followed by one line
+per 3-hour block: time, temperature and icon).
 .PP
 By default the program loops, printing a new line every hour and sleeping
 between refreshes. To use it as a waybar module, set \fBreturn-type\fR to
