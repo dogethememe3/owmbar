@@ -213,7 +213,10 @@ static int ensure_config(const char *path)
         "api_key=\n"
         "location=ip\n"
         "# lat=\n"
-        "# lon=\n";
+        "# lon=\n"
+        "# units=celsius|fahrenheit\n"
+        "# time-format=24|12\n"
+        "# interval=3600\n";
     if (write(fd, tmpl, sizeof tmpl - 1) < 0) {
         close(fd);
         return -1;
@@ -265,25 +268,30 @@ static int connect_with_timeout(int fd, const struct sockaddr *addr, socklen_t a
     return -1;
 }
 
-static int tls_connect(const char *host, const char *port,
-                       SSL **ssl, SSL_CTX **ctx, int *fd_out)
-{
-    SSL_CTX *c = SSL_CTX_new(TLS_client_method());
-    if (!c)
-        return -1;
-    SSL_CTX_set_default_verify_paths(c);
-    SSL_CTX_set_verify(c, SSL_VERIFY_PEER, NULL);
+/*
+ * Lazily created and kept for the lifetime of the process (single-threaded
+ * main path), so it is not recreated on every fetch.
+ */
+static SSL_CTX *ssl_ctx = NULL;
 
-    SSL *s = SSL_new(c);
-    if (!s) {
-        SSL_CTX_free(c);
-        return -1;
+static int tls_connect(const char *host, const char *port,
+                       SSL **ssl, int *fd_out)
+{
+    if (!ssl_ctx) {
+        ssl_ctx = SSL_CTX_new(TLS_client_method());
+        if (!ssl_ctx)
+            return -1;
+        SSL_CTX_set_default_verify_paths(ssl_ctx);
+        SSL_CTX_set_verify(ssl_ctx, SSL_VERIFY_PEER, NULL);
     }
+
+    SSL *s = SSL_new(ssl_ctx);
+    if (!s)
+        return -1;
 
     struct addrinfo *res = NULL;
     if (resolve_host(host, port, &res) != 0) {
         SSL_free(s);
-        SSL_CTX_free(c);
         return -1;
     }
 
@@ -300,7 +308,6 @@ static int tls_connect(const char *host, const char *port,
     freeaddrinfo(res);
     if (fd < 0) {
         SSL_free(s);
-        SSL_CTX_free(c);
         return -1;
     }
 
@@ -313,12 +320,10 @@ static int tls_connect(const char *host, const char *port,
     if (SSL_connect(s) != 1) {
         close(fd);
         SSL_free(s);
-        SSL_CTX_free(c);
         return -1;
     }
 
     *ssl = s;
-    *ctx = c;
     *fd_out = fd;
     return 0;
 }
@@ -333,9 +338,8 @@ static int fetch_json(const char *host, const char *port, const char *path,
                       char **body, int *status)
 {
     SSL *ssl;
-    SSL_CTX *ctx;
     int fd;
-    if (tls_connect(host, port, &ssl, &ctx, &fd) != 0)
+    if (tls_connect(host, port, &ssl, &fd) != 0)
         return -1;
 
     char req[1024];
@@ -351,7 +355,6 @@ static int fetch_json(const char *host, const char *port, const char *path,
     if (!resp) {
         SSL_shutdown(ssl);
         SSL_free(ssl);
-        SSL_CTX_free(ctx);
         close(fd);
         return -1;
     }
@@ -368,7 +371,6 @@ static int fetch_json(const char *host, const char *port, const char *path,
     }
     SSL_shutdown(ssl);
     SSL_free(ssl);
-    SSL_CTX_free(ctx);
     close(fd);
 
     if (ok && strncmp(resp, "HTTP/1.1 200", 12) == 0) {
@@ -394,29 +396,7 @@ static int fetch_json(const char *host, const char *port, const char *path,
 
 /* --- JSON helpers ------------------------------------------------------ */
 
-/* copy the JSON string value following "key": from `from` into `out` */
-static int get_str_from(const char *from, const char *key, char *out, size_t outsz)
-{
-    const char *p = strstr(from, key);
-    if (!p)
-        return -1;
-    p = strchr(p + strlen(key), ':');
-    if (!p)
-        return -1;
-    p = strchr(p + 1, '"');
-    if (!p)
-        return -1;
-    p++;
-    size_t i = 0;
-    while (p[i] && p[i] != '"' && p[i] != '\\' && i + 1 < outsz) {
-        out[i] = p[i];
-        i++;
-    }
-    out[i] = 0;
-    return 0;
-}
-
-/* like get_str_from, but only search within [from, to) */
+/* copy the JSON string value following "key": from [from, to) into `out` */
 static int get_str_bounded(const char *from, const char *to,
                            const char *key, char *out, size_t outsz)
 {
@@ -439,17 +419,24 @@ static int get_str_bounded(const char *from, const char *to,
     return 0;
 }
 
-/* copy the JSON number value following "key": from `json` into *out */
-static int get_num(const char *json, const char *key, double *out)
+/* copy the JSON number value following "key": from [from, to) into *out */
+static int get_num_bounded(const char *from, const char *to, const char *key,
+                           double *out)
 {
-    const char *p = strstr(json, key);
-    if (!p)
+    const char *p = strstr(from, key);
+    if (!p || p + strlen(key) >= to)
         return -1;
     p = strchr(p + strlen(key), ':');
-    if (!p)
+    if (!p || p >= to)
         return -1;
     *out = strtod(p + 1, NULL);
     return 0;
+}
+
+/* round to nearest int (half away from zero) */
+static int round_double(double v)
+{
+    return (int)(v + (v >= 0 ? 0.5 : -0.5));
 }
 
 /* --- location resolution ------------------------------------------------ */
@@ -465,7 +452,7 @@ static int resolve_ip_location(char *lat, size_t lat_sz, char *lon, size_t lon_s
         return -1;
     char loc[64] = "";
     int rc = -1;
-    if (get_str_from(body, "\"loc\"", loc, sizeof loc) == 0) {
+    if (get_str_bounded(body, body + strlen(body), "\"loc\"", loc, sizeof loc) == 0) {
         char *comma = strchr(loc, ',');
         if (comma) {
             *comma = 0;
@@ -480,6 +467,18 @@ static int resolve_ip_location(char *lat, size_t lat_sz, char *lon, size_t lon_s
     return rc;
 }
 
+/* Path of the location cache file next to config_path; 0 on success. */
+static int location_cache_path(const char *config_path, char *out, size_t outsz)
+{
+    char dir[PATH_MAX];
+    snprintf(dir, sizeof dir, "%s", config_path);
+    char *slash = strrchr(dir, '/');
+    if (!slash)
+        return -1;
+    *slash = 0;
+    return snprintf(out, outsz, "%s/last_location", dir) < (int)outsz ? 0 : -1;
+}
+
 /*
  * Cache the resolved location next to the config file so it can be used as a
  * fallback when the IP lookup is unavailable.
@@ -487,14 +486,9 @@ static int resolve_ip_location(char *lat, size_t lat_sz, char *lon, size_t lon_s
 static void save_location_cache(const char *config_path, const char *lat,
                                 const char *lon)
 {
-    char dir[PATH_MAX];
-    snprintf(dir, sizeof dir, "%s", config_path);
-    char *slash = strrchr(dir, '/');
-    if (!slash)
-        return;
-    *slash = 0;
     char file[PATH_MAX + 16];
-    snprintf(file, sizeof file, "%s/last_location", dir);
+    if (location_cache_path(config_path, file, sizeof file) != 0)
+        return;
     FILE *f = fopen(file, "w");
     if (!f)
         return;
@@ -506,14 +500,9 @@ static void save_location_cache(const char *config_path, const char *lat,
 static int load_location_cache(const char *config_path, char *lat, size_t lat_sz,
                                char *lon, size_t lon_sz)
 {
-    char dir[PATH_MAX];
-    snprintf(dir, sizeof dir, "%s", config_path);
-    char *slash = strrchr(dir, '/');
-    if (!slash)
-        return -1;
-    *slash = 0;
     char file[PATH_MAX + 16];
-    snprintf(file, sizeof file, "%s/last_location", dir);
+    if (location_cache_path(config_path, file, sizeof file) != 0)
+        return -1;
     FILE *f = fopen(file, "r");
     if (!f)
         return -1;
@@ -550,26 +539,14 @@ struct day_forecast {
     struct forecast_block blocks[8];
 };
 
-/* like get_num, but only search within [from, to) */
-static int get_num_bounded(const char *from, const char *to, const char *key, double *out)
-{
-    const char *p = strstr(from, key);
-    if (!p || p + strlen(key) >= to)
-        return -1;
-    p = strchr(p + strlen(key), ':');
-    if (!p || p >= to)
-        return -1;
-    *out = strtod(p + 1, NULL);
-    return 0;
-}
-
 /*
- * Fetch the 5-day forecast (3-hour steps) and store every block for the
- * first 5 days. The API's grid is aligned to 3-hour UTC boundaries, so the
- * first block of each local day is the one closest to midnight (01:00 in
- * CET). A partial first day (its early blocks are in the past and not
- * returned by the API) is skipped so that every shown day starts from
- * midnight. Only complete days are returned (the partial last day is dropped).
+ * Fetch the 5-day forecast (3-hour steps) and store every block for up to
+ * 6 distinct dates (the API's fixed 120h window can span 6 local calendar
+ * days). The API's grid is aligned to 3-hour UTC boundaries, so the first
+ * block of each local day is the one closest to midnight (01:00 in CET).
+ * A partial first day (its early blocks are in the past and not returned by
+ * the API) is skipped so that every shown day starts from midnight. Only
+ * complete days are returned (the partial last day is dropped).
  * Returns the number of days filled (0-5).
  */
 static int fetch_forecast(const char *host, const char *port, const char *path,
@@ -686,8 +663,8 @@ static void print_json_escaped(const char *s)
 static int append(char *buf, size_t size, int pos, const char *s)
 {
     size_t l = strlen(s);
-    if (pos + (int)l + 1 > (int)size)
-        l = (size_t)(size - pos - 1);
+    if ((size_t)pos + l + 1 > size)
+        l = size - (size_t)pos - 1;
     if (l > 0)
         memcpy(buf + pos, s, l);
     buf[pos + (int)l] = 0;
@@ -711,6 +688,8 @@ static size_t utf8_charlen(const char *s)
 static void pad_left(char *out, size_t n, const char *s, int w)
 {
     size_t bytes = strlen(s);
+    if (bytes > n - 1)
+        bytes = n - 1;
     size_t chars = utf8_charlen(s);
     size_t total = (size_t)w;
     if (chars > total)
@@ -833,6 +812,15 @@ static int resolve_host(const char *host, const char *port, struct addrinfo **re
     return -1; /* timed out */
 }
 
+/* Build an API query path for the given location and units. */
+static void build_query(const char *path, const char *lat, const char *lon,
+                        const char *api_key, int fahrenheit, char *out,
+                        size_t outsz)
+{
+    snprintf(out, outsz, "/%s?lat=%s&lon=%s&appid=%s&units=%s",
+             path, lat, lon, api_key, fahrenheit ? "imperial" : "metric");
+}
+
 /* Fetch from the API and print one line of JSON (success or error). */
 static void do_fetch(const struct config *cfg, int fahrenheit, int use24,
                      const char *config_path)
@@ -853,9 +841,8 @@ static void do_fetch(const struct config *cfg, int fahrenheit, int use24,
     }
 
     char query[512];
-    snprintf(query, sizeof query,
-             "/data/2.5/weather?lat=%s&lon=%s&appid=%s&units=%s",
-             lat, lon, cfg->api_key, fahrenheit ? "imperial" : "metric");
+    build_query("/data/2.5/weather", lat, lon, cfg->api_key, fahrenheit,
+                query, sizeof query);
 
     char *body = NULL;
     int status = 0;
@@ -888,22 +875,22 @@ static void do_fetch(const struct config *cfg, int fahrenheit, int use24,
     double temp = 0, feels = 0, humidity = 0, wind = 0, dt = 0, cod = -1, pressure = 0, visibility = 0, deg = 0, sunrise = 0, sunset = 0;
     char icon[16] = "", desc[128] = "", name[64] = "";
 
-    if (get_num(body, "\"temp\"", &temp) != 0 ||
-        get_num(body, "\"feels_like\"", &feels) != 0 ||
-        get_num(body, "\"cod\"", &cod) != 0 || cod != 200) {
+    if (get_num_bounded(body, body + strlen(body), "\"temp\"", &temp) != 0 ||
+        get_num_bounded(body, body + strlen(body), "\"feels_like\"", &feels) != 0 ||
+        get_num_bounded(body, body + strlen(body), "\"cod\"", &cod) != 0 || cod != 200) {
         emit_error("bad response from OpenWeatherMap API");
         free(body);
         return;
     }
-    int ok_hum = get_num(body, "\"humidity\"", &humidity) == 0;
-    int ok_wind = get_num(body, "\"speed\"", &wind) == 0;
-    int ok_pres = get_num(body, "\"pressure\"", &pressure) == 0;
-    int ok_vis = get_num(body, "\"visibility\"", &visibility) == 0;
-    int ok_deg = get_num(body, "\"deg\"", &deg) == 0;
-    get_num(body, "\"dt\"", &dt);
-    get_num(body, "\"sunrise\"", &sunrise);
-    get_num(body, "\"sunset\"", &sunset);
-    get_str_from(body, "\"name\"", name, sizeof name);
+    int ok_hum = get_num_bounded(body, body + strlen(body), "\"humidity\"", &humidity) == 0;
+    int ok_wind = get_num_bounded(body, body + strlen(body), "\"speed\"", &wind) == 0;
+    int ok_pres = get_num_bounded(body, body + strlen(body), "\"pressure\"", &pressure) == 0;
+    int ok_vis = get_num_bounded(body, body + strlen(body), "\"visibility\"", &visibility) == 0;
+    int ok_deg = get_num_bounded(body, body + strlen(body), "\"deg\"", &deg) == 0;
+    get_num_bounded(body, body + strlen(body), "\"dt\"", &dt);
+    get_num_bounded(body, body + strlen(body), "\"sunrise\"", &sunrise);
+    get_num_bounded(body, body + strlen(body), "\"sunset\"", &sunset);
+    get_str_bounded(body, body + strlen(body), "\"name\"", name, sizeof name);
 
     const char *w = strstr(body, "\"weather\"");
     const char *wobj = w ? strchr(w, '{') : NULL;
@@ -923,8 +910,8 @@ static void do_fetch(const struct config *cfg, int fahrenheit, int use24,
     char tbuf[16];
     fmt_time(&tmt, use24, tbuf, sizeof tbuf);
 
-    int t = (int)(temp + (temp >= 0 ? 0.5 : -0.5));
-    int f = (int)(feels + (feels >= 0 ? 0.5 : -0.5));
+    int t = round_double(temp);
+    int f = round_double(feels);
 
     char cls[64] = "";
     css_class_from(desc, cls, sizeof cls);
@@ -994,9 +981,8 @@ static void do_fetch(const struct config *cfg, int fahrenheit, int use24,
     tl = append(tip, sizeof tip, tl, tbuf);
 
     char fquery[512];
-    snprintf(fquery, sizeof fquery,
-             "/data/2.5/forecast?lat=%s&lon=%s&appid=%s&units=%s",
-             lat, lon, cfg->api_key, fahrenheit ? "imperial" : "metric");
+    build_query("/data/2.5/forecast", lat, lon, cfg->api_key, fahrenheit,
+                fquery, sizeof fquery);
     struct day_forecast days[5];
     int ndays = fetch_forecast(HOST, PORT, fquery, days);
     if (ndays > 0) {
@@ -1025,7 +1011,7 @@ static void do_fetch(const struct config *cfg, int fahrenheit, int use24,
             for (int b = 0; b < nrows; b++) {
                 if (b < days[d].nblocks)
                     snprintf(cell[d][b], sizeof cell[d][b], "%4d%s %s",
-                             (int)(days[d].blocks[b].temp + (days[d].blocks[b].temp >= 0 ? 0.5 : -0.5)),
+                             round_double(days[d].blocks[b].temp),
                              unit, owm_icon_lookup(days[d].blocks[b].icon));
                 else
                     cell[d][b][0] = 0;
