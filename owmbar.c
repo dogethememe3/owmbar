@@ -813,7 +813,7 @@ static void do_fetch(const struct config *cfg, int fahrenheit, int use24,
     struct day_forecast days[3];
     int ndays = fetch_forecast(HOST, PORT, fquery, days);
     if (ndays > 0) {
-        tl = append(tip, sizeof tip, tl, "\nForecast:\n");
+        tl = append(tip, sizeof tip, tl, "\n");
         for (int d = 0; d < ndays; d++) {
             tl = append(tip, sizeof tip, tl, days[d].day);
             tl = append(tip, sizeof tip, tl, ":\n");
