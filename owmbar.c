@@ -3,7 +3,7 @@
  * Fetches https://api.openweathermap.org/data/2.5/weather over TLS, then prints
  * one line of JSON suitable for waybar custom-script modules:
  *
- *   {"text":"⛅ 23°C","class":"weather-light_rain","tooltip":"<b>Light rain</b>\nFeels like: 21°C\nWind: 3.2 m/s\nHumidity: 64%\nLondon\nObserved: 14:35\nForecast:\nFri:\n  00: 18°C ☀️\n  03: 17°C ☀️\n  06: 17°C ⛅\n  09: 19°C ⛅\n  12: 23°C ⛅\n  15: 23°C ☀️\n  18: 21°C ⛅\n  21: 19°C ⛅"}
+*   {"text":"⛅ 23°C","class":"weather-light_rain","tooltip":"<b>Light rain</b>\nFeels like: 21°C\nWind: 3.2 m/s\nHumidity: 64%\nLondon\nObserved: 14:35\n<span font_family='monospace'>       Fri 28/11  Sat 29/11  Sun 30/11  Mon 1/12  Tue 2/12\n01:00:   18°C   17°C   17°C   19°C   23°C\n04:00:   17°C   17°C   18°C   18°C   22°C\n</span>"}
  *
  * The API key and location come from a config file (KEY=VALUE lines):
  *
@@ -550,11 +550,11 @@ static int get_num_bounded(const char *from, const char *to, const char *key, do
 
 /*
  * Fetch the 5-day forecast (3-hour steps) and store every block for the
- * first 3 days. The API's grid is aligned to 3-hour UTC boundaries, so the
+ * first 5 days. The API's grid is aligned to 3-hour UTC boundaries, so the
  * first block of each local day is the one closest to midnight (01:00 in
  * CET). A partial first day (its early blocks are in the past and not
  * returned by the API) is skipped so that every shown day starts from
- * midnight. Returns the number of days filled (0-3).
+ * midnight. Returns the number of days filled (0-5).
  */
 static int fetch_forecast(const char *host, const char *port, const char *path,
                           struct day_forecast *days)
@@ -564,8 +564,8 @@ static int fetch_forecast(const char *host, const char *port, const char *path,
     if (fetch_json(host, port, path, &body, &status) != 0)
         return 0;
 
-    struct day_forecast all[4];
-    for (int i = 0; i < 4; i++)
+    struct day_forecast all[6];
+    for (int i = 0; i < 6; i++)
         all[i].nblocks = 0;
 
     int ndays = 0;
@@ -590,14 +590,14 @@ static int fetch_forecast(const char *host, const char *port, const char *path,
             goto next_entry;
 
         int i = -1;
-        for (int d = 0; d < 4; d++) {
+        for (int d = 0; d < 6; d++) {
             if (all[d].nblocks > 0 && strcmp(all[d].date, date) == 0) {
                 i = d;
                 break;
             }
         }
-        if (i == -1 && ndays < 4) {
-            for (int d = 0; d < 4; d++)
+        if (i == -1 && ndays < 6) {
+            for (int d = 0; d < 6; d++)
                 if (all[d].nblocks == 0) {
                     i = d;
                     ndays++;
@@ -633,7 +633,7 @@ static int fetch_forecast(const char *host, const char *port, const char *path,
         start = 1;
 
     int result = 0;
-    for (int d = 0; d < 3; d++) {
+    for (int d = 0; d < 5; d++) {
         if (start + d < ndays) {
             days[d] = all[start + d];
             result++;
@@ -670,6 +670,21 @@ static int append(char *buf, size_t size, int pos, const char *s)
         memcpy(buf + pos, s, l);
     buf[pos + (int)l] = 0;
     return pos + (int)l;
+}
+
+/* Left-align s in out, space-padded to width w (bounded by n bytes). */
+static void pad_left(char *out, size_t n, const char *s, int w)
+{
+    size_t len = strlen(s);
+    size_t total = (size_t)w;
+    if (len > total)
+        len = total;
+    if (total > n - 1)
+        total = n - 1;
+    memcpy(out, s, len);
+    for (size_t i = len; i < total; i++)
+        out[i] = ' ';
+    out[total] = 0;
 }
 
 /* desc -> css class: lowercase, first comma part, spaces -> _ */
@@ -880,7 +895,7 @@ static void do_fetch(const struct config *cfg, int fahrenheit, int use24,
     if (desc[0])
         desc[0] = (char)toupper((unsigned char)desc[0]);
 
-    static char tip[4096];
+    static char tip[8192];
     int tl = 0;
     char fb[16], wb[32], hbuf[16], pbuf[16], vbuf[16];
     snprintf(fb, sizeof fb, "%d", f);
@@ -947,29 +962,64 @@ static void do_fetch(const struct config *cfg, int fahrenheit, int use24,
     snprintf(fquery, sizeof fquery,
              "/data/2.5/forecast?lat=%s&lon=%s&appid=%s&units=%s",
              lat, lon, cfg->api_key, fahrenheit ? "imperial" : "metric");
-    struct day_forecast days[3];
+    struct day_forecast days[5];
     int ndays = fetch_forecast(HOST, PORT, fquery, days);
     if (ndays > 0) {
-        tl = append(tip, sizeof tip, tl, "\n");
+        /* Horizontal table: one column per day, one row per 3-hour step. */
+        char header[5][64];
+        char cell[5][8][32];
+        char label[8][24];
+        int colw[5];
+        int nrows = days[0].nblocks;
+        if (nrows > 8)
+            nrows = 8;
+        int lblw = 0;
+        for (int b = 0; b < nrows; b++) {
+            char ftbuf[16];
+            fmt_time(&days[0].blocks[b].tmt, use24, ftbuf, sizeof ftbuf);
+            snprintf(label[b], sizeof label[b], "%s: ", ftbuf);
+            if ((int)strlen(label[b]) > lblw)
+                lblw = (int)strlen(label[b]);
+        }
         for (int d = 0; d < ndays; d++) {
-            char daybuf[32];
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Wformat-nonliteral"
-            strftime(daybuf, sizeof daybuf, cfg->forecast_date_format, &days[d].tmt);
+            strftime(header[d], sizeof header[d], cfg->forecast_date_format, &days[d].tmt);
 #pragma GCC diagnostic pop
-            tl = append(tip, sizeof tip, tl, daybuf);
-            tl = append(tip, sizeof tip, tl, ":\n");
-            for (int b = 0; b < days[d].nblocks; b++) {
-                char ftbuf[16];
-                fmt_time(&days[d].blocks[b].tmt, use24, ftbuf, sizeof ftbuf);
-                char lbuf[64];
-                snprintf(lbuf, sizeof lbuf, "  %s %d%s %s\n",
-                         ftbuf,
-                         (int)(days[d].blocks[b].temp + (days[d].blocks[b].temp >= 0 ? 0.5 : -0.5)),
-                         unit, owm_icon_lookup(days[d].blocks[b].icon));
-                tl = append(tip, sizeof tip, tl, lbuf);
+            colw[d] = (int)strlen(header[d]);
+            for (int b = 0; b < nrows; b++) {
+                if (b < days[d].nblocks)
+                    snprintf(cell[d][b], sizeof cell[d][b], "%4d%s",
+                             (int)(days[d].blocks[b].temp + (days[d].blocks[b].temp >= 0 ? 0.5 : -0.5)),
+                             unit);
+                else
+                    cell[d][b][0] = 0;
+                if ((int)strlen(cell[d][b]) > colw[d])
+                    colw[d] = (int)strlen(cell[d][b]);
             }
         }
+        tl = append(tip, sizeof tip, tl, "\n");
+        tl = append(tip, sizeof tip, tl, "<span font_family='monospace'>");
+        char pad[64];
+        pad_left(pad, sizeof pad, "", lblw);
+        tl = append(tip, sizeof tip, tl, pad);
+        for (int d = 0; d < ndays; d++) {
+            pad_left(pad, sizeof pad, header[d], colw[d]);
+            tl = append(tip, sizeof tip, tl, pad);
+            tl = append(tip, sizeof tip, tl, "  ");
+        }
+        tl = append(tip, sizeof tip, tl, "\n");
+        for (int b = 0; b < nrows; b++) {
+            pad_left(pad, sizeof pad, label[b], lblw);
+            tl = append(tip, sizeof tip, tl, pad);
+            for (int d = 0; d < ndays; d++) {
+                pad_left(pad, sizeof pad, cell[d][b], colw[d]);
+                tl = append(tip, sizeof tip, tl, pad);
+                tl = append(tip, sizeof tip, tl, "  ");
+            }
+            tl = append(tip, sizeof tip, tl, "\n");
+        }
+        tl = append(tip, sizeof tip, tl, "</span>");
     }
 
     fputs("{\"text\":\"", stdout);
