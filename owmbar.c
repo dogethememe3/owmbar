@@ -30,6 +30,8 @@
 #include <fcntl.h>
 #include <limits.h>
 #include <netdb.h>
+#include <poll.h>
+#include <pthread.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -214,6 +216,39 @@ static int is_number(const char *s)
 
 /* --- TLS (same pattern as cwttr) -------------------------------------- */
 
+/* Resolve host:port with a timeout; returns 0 on success, -1 on failure. */
+static int resolve_host(const char *host, const char *port, struct addrinfo **res);
+
+/*
+ * Connect with a timeout, so an unresponsive server cannot hang the
+ * program. Returns 0 on success, -1 on failure or timeout.
+ */
+static int connect_with_timeout(int fd, const struct sockaddr *addr, socklen_t addrlen)
+{
+    int flags = fcntl(fd, F_GETFL, 0);
+    if (fcntl(fd, F_SETFL, flags | O_NONBLOCK) != 0)
+        return -1;
+    int rc = connect(fd, addr, addrlen);
+    if (rc == 0) {
+        fcntl(fd, F_SETFL, flags);
+        return 0;
+    }
+    if (rc == -1 && errno == EINPROGRESS) {
+        struct pollfd pfd = {fd, POLLOUT, 0};
+        int pr = poll(&pfd, 1, TIMEOUT_S * 1000);
+        fcntl(fd, F_SETFL, flags);
+        if (pr == 1) {
+            int so_error = 0;
+            socklen_t len = sizeof so_error;
+            if (getsockopt(fd, SOL_SOCKET, SO_ERROR, &so_error, &len) != 0)
+                return -1;
+            return so_error == 0 ? 0 : -1;
+        }
+        return -1;
+    }
+    return -1;
+}
+
 static int tls_connect(const char *host, const char *port,
                        SSL **ssl, SSL_CTX **ctx, int *fd_out)
 {
@@ -229,10 +264,8 @@ static int tls_connect(const char *host, const char *port,
         return -1;
     }
 
-    struct addrinfo hints = {0}, *res = NULL;
-    hints.ai_family = AF_UNSPEC;
-    hints.ai_socktype = SOCK_STREAM;
-    if (getaddrinfo(host, port, &hints, &res) != 0) {
+    struct addrinfo *res = NULL;
+    if (resolve_host(host, port, &res) != 0) {
         SSL_free(s);
         SSL_CTX_free(c);
         return -1;
@@ -243,7 +276,7 @@ static int tls_connect(const char *host, const char *port,
         fd = socket(ai->ai_family, ai->ai_socktype, ai->ai_protocol);
         if (fd < 0)
             continue;
-        if (connect(fd, ai->ai_addr, ai->ai_addrlen) == 0)
+        if (connect_with_timeout(fd, ai->ai_addr, ai->ai_addrlen) == 0)
             break;
         close(fd);
         fd = -1;
@@ -277,10 +310,11 @@ static int tls_connect(const char *host, const char *port,
 /*
  * Perform a GET over TLS, returning the response body (NUL-terminated,
  * malloc'd) in *body. Returns 0 on HTTP 200, -1 on connection failure,
- * -2 on non-200 status.
+ * -2 on non-200 status. On a non-200 status, *status is set to the HTTP
+ * status code (0 if it could not be parsed).
  */
 static int fetch_json(const char *host, const char *port, const char *path,
-                      char **body)
+                      char **body, int *status)
 {
     SSL *ssl;
     SSL_CTX *ctx;
@@ -332,6 +366,11 @@ static int fetch_json(const char *host, const char *port, const char *path,
             free(resp);
             return 0;
         }
+    }
+    if (ok && *status == 0) {
+        int code = 0;
+        if (sscanf(resp, "HTTP/1.1 %d", &code) == 1)
+            *status = code;
     }
     free(resp);
     return ok ? -2 : -1;
@@ -406,7 +445,8 @@ static int get_num(const char *json, const char *key, double *out)
 static int resolve_ip_location(char *lat, size_t lat_sz, char *lon, size_t lon_sz)
 {
     char *body;
-    if (fetch_json("ipinfo.io", "443", "/", &body) != 0)
+    int status = 0;
+    if (fetch_json("ipinfo.io", "443", "/", &body, &status) != 0)
         return -1;
     char loc[64] = "";
     int rc = -1;
@@ -520,7 +560,8 @@ static int fetch_forecast(const char *host, const char *port, const char *path,
                           struct day_forecast *days)
 {
     char *body;
-    if (fetch_json(host, port, path, &body) != 0)
+    int status = 0;
+    if (fetch_json(host, port, path, &body, &status) != 0)
         return 0;
 
     struct day_forecast all[4];
@@ -684,6 +725,63 @@ static void sleep_seconds(double secs)
         ;
 }
 
+/*
+ * Resolve host:port with a timeout, so an unresponsive DNS server cannot
+ * hang the program. Resolution runs in a detached thread; the caller must
+ * freeaddrinfo() the result. Returns 0 on success, -1 on failure or
+ * timeout.
+ */
+static void *dns_resolve_thread(void *arg)
+{
+    struct {
+        const char *host;
+        const char *port;
+        struct addrinfo **res;
+        int *rc;
+    } *a = arg;
+    struct addrinfo hints = {0};
+    hints.ai_family = AF_UNSPEC;
+    hints.ai_socktype = SOCK_STREAM;
+    *a->res = NULL;
+    *a->rc = -1; /* -1 = failed, 0 = resolved */
+    if (getaddrinfo(a->host, a->port, &hints, a->res) == 0)
+        *a->rc = 0;
+    free(a);
+    return NULL;
+}
+
+static int resolve_host(const char *host, const char *port, struct addrinfo **res)
+{
+    struct {
+        const char *host;
+        const char *port;
+        struct addrinfo **res;
+        int *rc;
+    } *a = malloc(sizeof *a);
+    if (!a)
+        return -1;
+    a->host = host;
+    a->port = port;
+    a->res = res;
+    int rc = 2; /* 2 = pending, 0 = resolved, -1 = failed */
+    a->rc = &rc;
+    pthread_t t;
+    if (pthread_create(&t, NULL, dns_resolve_thread, a) != 0) {
+        free(a);
+        return -1;
+    }
+    pthread_detach(t);
+    struct timespec ts = {0, 100 * 1000000}; /* 100 ms */
+    for (int i = 0; i < TIMEOUT_S * 10; i++) {
+        nanosleep(&ts, &ts);
+        if (rc == 0)
+            return 0;
+        if (rc == -1)
+            return -1;
+    }
+    return -1; /* timed out */
+}
+
 /* Fetch from the API and print one line of JSON (success or error). */
 static void do_fetch(const struct config *cfg, int fahrenheit, int use24,
                      const char *config_path)
@@ -709,13 +807,29 @@ static void do_fetch(const struct config *cfg, int fahrenheit, int use24,
              lat, lon, cfg->api_key, fahrenheit ? "imperial" : "metric");
 
     char *body = NULL;
-    int rc = fetch_json(HOST, PORT, query, &body);
+    int status = 0;
+    int rc = -1;
+    /* Retry a few times so a brief API outage doesn't leave the module
+     * showing an error for a whole interval. */
+    for (int attempt = 0; attempt < 3; attempt++) {
+        rc = fetch_json(HOST, PORT, query, &body, &status);
+        if (rc == 0)
+            break;
+        if (attempt + 1 < 3)
+            sleep_seconds(5.0);
+    }
     if (rc == -1) {
         emit_error("cannot connect to api.openweathermap.org");
         return;
     }
     if (rc == -2) {
-        emit_error("bad response from OpenWeatherMap API");
+        char reason[96];
+        if (status > 0)
+            snprintf(reason, sizeof reason,
+                     "bad response from OpenWeatherMap API (HTTP %d)", status);
+        else
+            snprintf(reason, sizeof reason, "bad response from OpenWeatherMap API");
+        emit_error(reason);
         free(body);
         return;
     }

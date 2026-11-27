@@ -6,7 +6,7 @@ CFLAGS  ?= -O2 -Wall -Wextra -Wformat=2 -Wvla -Wstrict-prototypes \
 HARDEN_CFLAGS  = -fstack-protector-strong -fstack-clash-protection -fcf-protection \
                  -D_FORTIFY_SOURCE=2 -fPIE
 HARDEN_LDFLAGS = -pie -Wl,-z,relro -Wl,-z,now
-LDLIBS  = -lssl -lcrypto
+LDLIBS  = -lssl -lcrypto -pthread
 
 .PHONY: all install clean
 
