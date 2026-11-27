@@ -46,7 +46,7 @@ Example:
 
 ## Usage
 
-    owmbar [--units celsius|fahrenheit] [--time-format 24|12] [--interval SECONDS] [--config PATH] [-F] [-A] [-h]
+    owmbar [--units celsius|fahrenheit] [--time-format 24|12] [--interval SECONDS] [--lat LAT] [--lon LON] [--config PATH] [-F] [-A] [-h]
 
 Intended use is as a Waybar custom module:
 

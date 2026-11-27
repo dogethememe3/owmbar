@@ -77,6 +77,8 @@ static void usage(void)
             "  --time-format 24|12          24-hour (default) or 12-hour time\n"
             "  --interval SECONDS           refresh interval in seconds (default: 3600)\n"
             "  --config PATH                config file (default: ~/.config/owmbar/config)\n"
+            "  --lat LAT                    latitude (requires --lon; overrides config)\n"
+            "  --lon LON                    longitude (requires --lat; overrides config)\n"
             "  -F                           fahrenheit\n"
             "  -A                           12-hour (AM/PM) time\n"
             "  -h, --help                   show this help\n");
@@ -1083,6 +1085,8 @@ int main(int argc, char **argv)
     int use24 = -1, fahrenheit = -1;
     double interval = -1.0;
     char forecast_date_format[64] = "";
+    char cli_lat[32] = "";
+    char cli_lon[32] = "";
     const char *config_path = NULL;
     /* Output is piped to waybar; flush each JSON line immediately even when
      * stdout is not a terminal. */
@@ -1132,6 +1136,24 @@ int main(int argc, char **argv)
                 return 1;
             snprintf(forecast_date_format, sizeof forecast_date_format, "%s", argv[i + 1]);
             i++;
+        } else if (!strcmp(argv[i], "--lat")) {
+            if (i + 1 >= argc)
+                return 1;
+            if (!is_number(argv[i + 1])) {
+                fprintf(stderr, "owmbar: --lat must be a number\n");
+                return 1;
+            }
+            snprintf(cli_lat, sizeof cli_lat, "%s", argv[i + 1]);
+            i++;
+        } else if (!strcmp(argv[i], "--lon")) {
+            if (i + 1 >= argc)
+                return 1;
+            if (!is_number(argv[i + 1])) {
+                fprintf(stderr, "owmbar: --lon must be a number\n");
+                return 1;
+            }
+            snprintf(cli_lon, sizeof cli_lon, "%s", argv[i + 1]);
+            i++;
         } else if (!strcmp(argv[i], "-F") || !strcmp(argv[i], "--fahrenheit")) {
             fahrenheit = 1;
         } else if (!strcmp(argv[i], "-A") || !strcmp(argv[i], "--ampm")) {
@@ -1169,12 +1191,24 @@ int main(int argc, char **argv)
             reason = "cannot open config file";
         else if (!cfg.have_key)
             reason = "missing api_key in config file";
-        else if (!cfg.location_ip &&
-                 (!cfg.have_lat || !is_number(cfg.lat)))
-            reason = "missing or invalid lat in config file";
-        else if (!cfg.location_ip &&
-                 (!cfg.have_lon || !is_number(cfg.lon)))
-            reason = "missing or invalid lon in config file";
+        else {
+            int cli_lat_set = cli_lat[0] != '\0';
+            int cli_lon_set = cli_lon[0] != '\0';
+            if (cli_lat_set != cli_lon_set)
+                reason = "--lat and --lon must be given together";
+            else if (cli_lat_set) {
+                snprintf(cfg.lat, sizeof cfg.lat, "%s", cli_lat);
+                snprintf(cfg.lon, sizeof cfg.lon, "%s", cli_lon);
+                cfg.have_lat = cfg.have_lon = 1;
+                cfg.location_ip = 0; /* CLI coordinates override IP resolution */
+            }
+        }
+        if (!reason && !cfg.location_ip) {
+            if (!cfg.have_lat || !is_number(cfg.lat))
+                reason = "missing or invalid lat in config file";
+            else if (!cfg.have_lon || !is_number(cfg.lon))
+                reason = "missing or invalid lon in config file";
+        }
         double eff_interval = (interval >= 0) ? interval
                             : (reason == NULL) ? cfg.interval : 3600.0;
         if (reason) {

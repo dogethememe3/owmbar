@@ -8,6 +8,8 @@ owmbar \- weather display for waybar
 [\fB\-\-interval\fR SECONDS]
 [\fB\-\-forecast-date-format\fR FORMAT]
 [\fB\-\-config\fR PATH]
+[\fB\-\-lat\fR LAT]
+[\fB\-\-lon\fR LON]
 [\fB\-\-F\]
 [\fB\-\-A\]
 [\fB\-\-h\fR | \fB\-\-help\fR]
@@ -65,6 +67,14 @@ strftime format of the forecast day header. Default: \fB%a %d/%m\fR.
 .B \-\-config PATH
 Path of the configuration file.
 Default: \fB~/.config/owmbar/config\fR.
+.TP
+.B \-\-lat LAT
+Latitude (requires \fB\-\-lon\fB). Overrides the config file and forces manual
+location (no IP resolution).
+.TP
+.B \-\-lon LON
+Longitude (requires \fB\-\-lat\fB). Overrides the config file and forces manual
+location (no IP resolution).
 .TP
 .B \-\-F
 Shortcut for \fB\-\-units fahrenheit\fR.
