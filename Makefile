@@ -2,7 +2,9 @@ ifeq ($(origin CC),default)
 CC      = cc
 endif
 CFLAGS  ?= -O2 -Wall -Wextra -Wformat=2 -Wvla -Wstrict-prototypes \
-           -Wmissing-prototypes -Wpointer-arith -Wwrite-strings -Wshadow
+           -Wmissing-prototypes -Wpointer-arith -Wwrite-strings -Wshadow \
+           -Wuninitialized -Wmaybe-uninitialized \
+           -Werror=uninitialized -Werror=maybe-uninitialized
 HARDEN_CFLAGS  = -fstack-protector-strong -fstack-clash-protection -fcf-protection \
                  -D_FORTIFY_SOURCE=2 -fPIE
 HARDEN_LDFLAGS = -pie -Wl,-z,relro -Wl,-z,now

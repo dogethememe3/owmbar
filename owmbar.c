@@ -312,8 +312,8 @@ static int tls_connect(const char *host, const char *port,
 /*
  * Perform a GET over TLS, returning the response body (NUL-terminated,
  * malloc'd) in *body. Returns 0 on HTTP 200, -1 on connection failure,
- * -2 on non-200 status. On a non-200 status, *status is set to the HTTP
- * status code (0 if it could not be parsed).
+ * -2 on non-200 status. If status is not NULL, it is set to the HTTP
+ * status code on a non-200 response (0 if it could not be parsed).
  */
 static int fetch_json(const char *host, const char *port, const char *path,
                       char **body, int *status)
@@ -369,7 +369,7 @@ static int fetch_json(const char *host, const char *port, const char *path,
             return 0;
         }
     }
-    if (ok && *status == 0) {
+    if (ok && status && *status == 0) {
         int code = 0;
         if (sscanf(resp, "HTTP/1.1 %d", &code) == 1)
             *status = code;
@@ -447,8 +447,7 @@ static int get_num(const char *json, const char *key, double *out)
 static int resolve_ip_location(char *lat, size_t lat_sz, char *lon, size_t lon_sz)
 {
     char *body;
-    int status = 0;
-    if (fetch_json("ipinfo.io", "443", "/", &body, &status) != 0)
+    if (fetch_json("ipinfo.io", "443", "/", &body, NULL) != 0)
         return -1;
     char loc[64] = "";
     int rc = -1;
@@ -563,8 +562,7 @@ static int fetch_forecast(const char *host, const char *port, const char *path,
                           struct day_forecast *days)
 {
     char *body;
-    int status = 0;
-    if (fetch_json(host, port, path, &body, &status) != 0)
+    if (fetch_json(host, port, path, &body, NULL) != 0)
         return 0;
 
     struct day_forecast all[6];
