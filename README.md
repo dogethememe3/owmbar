@@ -51,7 +51,9 @@ Tooltip:
       21: -9°C ☁️
 
 The forecast covers the next 3 days; each day lists all 3-hour blocks with
-the temperature and icon.
+the temperature and icon. Each day starts from the first block after
+midnight (the API grid is aligned to UTC, so the first block is not always
+00:00 in your local timezone).
 
 ## Configuration
 

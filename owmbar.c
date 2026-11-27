@@ -428,7 +428,11 @@ static int get_num_bounded(const char *from, const char *to, const char *key, do
 
 /*
  * Fetch the 5-day forecast (3-hour steps) and store every block for the
- * first 3 days. Returns the number of days filled (0-3).
+ * first 3 days. The API's grid is aligned to 3-hour UTC boundaries, so the
+ * first block of each local day is the one closest to midnight (01:00 in
+ * CET). A partial first day (its early blocks are in the past and not
+ * returned by the API) is skipped so that every shown day starts from
+ * midnight. Returns the number of days filled (0-3).
  */
 static int fetch_forecast(const char *host, const char *port, const char *path,
                           struct day_forecast *days)
@@ -437,8 +441,9 @@ static int fetch_forecast(const char *host, const char *port, const char *path,
     if (fetch_json(host, port, path, &body) != 0)
         return 0;
 
-    for (int i = 0; i < 3; i++)
-        days[i].nblocks = 0;
+    struct day_forecast all[4];
+    for (int i = 0; i < 4; i++)
+        all[i].nblocks = 0;
 
     int ndays = 0;
     const char *p = body;
@@ -463,19 +468,19 @@ static int fetch_forecast(const char *host, const char *port, const char *path,
         strftime(day, sizeof day, "%a", &tmt);
 
         int i = -1;
-        for (int d = 0; d < 3; d++) {
-            if (days[d].nblocks > 0 && strcmp(days[d].date, date) == 0) {
+        for (int d = 0; d < 4; d++) {
+            if (all[d].nblocks > 0 && strcmp(all[d].date, date) == 0) {
                 i = d;
                 break;
             }
         }
-        if (i == -1 && ndays < 3) {
-            for (int d = 0; d < 3; d++)
-                if (days[d].nblocks == 0) {
+        if (i == -1 && ndays < 4) {
+            for (int d = 0; d < 4; d++)
+                if (all[d].nblocks == 0) {
                     i = d;
                     ndays++;
-                    snprintf(days[i].date, sizeof days[i].date, "%s", date);
-                    snprintf(days[i].day, sizeof days[i].day, "%s", day);
+                    snprintf(all[i].date, sizeof all[i].date, "%s", date);
+                    snprintf(all[i].day, sizeof all[i].day, "%s", day);
                     break;
                 }
         }
@@ -488,18 +493,31 @@ static int fetch_forecast(const char *host, const char *port, const char *path,
         char icon[16] = "";
         get_str_bounded(p, end, "\"icon\"", icon, sizeof icon);
 
-        if (days[i].nblocks < 8) {
-            struct forecast_block *blk = &days[i].blocks[days[i].nblocks];
+        if (all[i].nblocks < 8) {
+            struct forecast_block *blk = &all[i].blocks[all[i].nblocks];
             blk->hour = tmt.tm_hour;
             blk->temp = temp;
             snprintf(blk->icon, sizeof blk->icon, "%s", icon);
-            days[i].nblocks++;
+            all[i].nblocks++;
         }
     next_entry:
         p = next;
     }
     free(body);
-    return ndays;
+
+    /* Skip a partial first day so every shown day starts from midnight. */
+    int start = 0;
+    if (ndays >= 2 && all[0].nblocks < all[1].nblocks)
+        start = 1;
+
+    int result = 0;
+    for (int d = 0; d < 3; d++) {
+        if (start + d < ndays) {
+            days[d] = all[start + d];
+            result++;
+        }
+    }
+    return result;
 }
 
 static void print_json_escaped(const char *s)
