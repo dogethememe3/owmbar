@@ -33,9 +33,10 @@ config file (empty `api_key`, `location=ip`) are created automatically.
 | `forecast-date-format` | `%a %d/%m` | Format of the forecast day header (strftime) |
 | `forecast-days`  | `5`       | Number of days shown in the tooltip forecast table (1–5); default shows all available days |
 
-With `location=ip`, the resolved location is cached in
-`~/.config/owmbar/last_location` and used as a fallback when the IP lookup
-is unavailable.
+The config file defaults to `~/.config/owmbar/config`; set `XDG_CONFIG_HOME`
+to use a different directory. With `location=ip`, the resolved location is
+cached in `~/.config/owmbar/last_location` and used as a fallback when the IP
+lookup is unavailable.
 
 Example:
 

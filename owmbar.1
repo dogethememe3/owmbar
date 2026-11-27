@@ -132,9 +132,10 @@ Default: \fB%a %d/%m\fB (e.g. "Sat 29/11").
 Number of days shown in the tooltip forecast table (\fB1\fB to \fB5\fB).
 Default: all available days (up to \fB5\fB).
 .PP
-With \fBlocation=ip\fB, the resolved location is cached in
-\fB~/.config/owmbar/last_location\fB and used as a fallback when the IP
-lookup is unavailable.
+The configuration file defaults to \fB~/.config/owmbar/config\fB; set
+\fBXDG_CONFIG_HOME\fB to use a different directory. With \fBlocation=ip\fB,
+the resolved location is cached in \fB~/.config/owmbar/last_location\fB and
+used as a fallback when the IP lookup is unavailable.
 .PP
 The file contains an API key; keep its mode \fB0600\fB. If the file does not
 exist, it is created on first run with a template (empty \fBapi_key\fB and

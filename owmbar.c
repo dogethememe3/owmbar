@@ -1199,7 +1199,11 @@ int main(int argc, char **argv)
             emit_error("no HOME set");
             return 0;
         }
-        snprintf(path, sizeof path, "%s/.config/owmbar/config", home);
+        const char *xdg = getenv("XDG_CONFIG_HOME");
+        if (xdg && xdg[0])
+            snprintf(path, sizeof path, "%s/owmbar/config", xdg);
+        else
+            snprintf(path, sizeof path, "%s/.config/owmbar/config", home);
     }
 
     if (ensure_config(path) != 0) {
