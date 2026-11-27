@@ -791,7 +791,7 @@ static void *dns_resolve_thread(void *arg)
     a->rc = -1; /* -1 = failed, 0 = resolved */
     if (getaddrinfo(a->host, a->port, &hints, a->res) == 0)
         a->rc = 0;
-    free(a);
+    /* The caller owns `a` and frees it once the result is known. */
     return NULL;
 }
 
@@ -818,11 +818,16 @@ static int resolve_host(const char *host, const char *port, struct addrinfo **re
     struct timespec ts = {0, 100 * 1000000}; /* 100 ms */
     for (int i = 0; i < TIMEOUT_S * 10; i++) {
         nanosleep(&ts, &ts);
-        if (a->rc == 0)
+        if (a->rc == 0) {
+            free(a);
             return 0;
-        if (a->rc == -1)
+        }
+        if (a->rc == -1) {
+            free(a);
             return -1;
+        }
     }
+    free(a);
     return -1; /* timed out */
 }
 
