@@ -62,12 +62,15 @@ Read from `~/.config/owmbar/config` (KEY=VALUE lines). The file contains an
 API key — keep its mode 0600. On first run the directory and a template
 config file (empty `api_key`, `location=ip`) are created automatically.
 
-| Key        | Default | Description |
-|------------|---------|-------------|
-| `api_key`  | —       | OpenWeatherMap API key (required) |
-| `location` | `ip`    | `ip` resolves the location from the client IP via [ipinfo.io](https://ipinfo.io); `manual` uses `lat`/`lon` below |
-| `lat`      | —       | Latitude, required for `location=manual` |
-| `lon`      | —       | Longitude, required for `location=manual` |
+| Key          | Default   | Description |
+|--------------|-----------|-------------|
+| `api_key`    | —         | OpenWeatherMap API key (required) |
+| `location`   | `ip`      | `ip` resolves the location from the client IP via [ipinfo.io](https://ipinfo.io); `manual` uses `lat`/`lon` below |
+| `lat`        | —         | Latitude, required for `location=manual` |
+| `lon`        | —         | Longitude, required for `location=manual` |
+| `units`      | `celsius` | `celsius` or `fahrenheit` temperature units |
+| `time-format`| `24`      | `24` or `12` hour time in the tooltip |
+| `interval`   | `3600`    | Refresh interval in seconds |
 
 With `location=ip`, the resolved location is cached in
 `~/.config/owmbar/last_location` and used as a fallback when the IP lookup

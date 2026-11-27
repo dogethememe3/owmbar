@@ -88,6 +88,9 @@ struct config {
     char lon[32];
     int have_key, have_lat, have_lon;
     int location_ip; /* 1 = resolve from IP (default), 0 = use lat/lon */
+    int fahrenheit;  /* 1 = fahrenheit, 0 = celsius (default) */
+    int use24;       /* 1 = 24h (default), 0 = 12h */
+    double interval; /* refresh interval in seconds (default 3600) */
 };
 
 static int load_config(const char *path, struct config *cfg)
@@ -96,6 +99,9 @@ static int load_config(const char *path, struct config *cfg)
     if (!f)
         return -1;
     cfg->location_ip = 1; /* default: resolve location from IP */
+    cfg->fahrenheit = 0;  /* default: celsius */
+    cfg->use24 = 1;       /* default: 24h */
+    cfg->interval = 3600.0; /* default: 1 hour */
     char line[512];
     while (fgets(line, sizeof line, f)) {
         char *p = line;
@@ -131,6 +137,22 @@ static int load_config(const char *path, struct config *cfg)
             if (strcmp(val, "manual") == 0)
                 cfg->location_ip = 0;
             /* "ip" is the default; other values are ignored */
+        } else if (strcmp(p, "units") == 0) {
+            if (strcmp(val, "fahrenheit") == 0)
+                cfg->fahrenheit = 1;
+            else if (strcmp(val, "celsius") == 0)
+                cfg->fahrenheit = 0;
+            /* other values ignored */
+        } else if (strcmp(p, "time-format") == 0) {
+            if (strcmp(val, "12") == 0)
+                cfg->use24 = 0;
+            else if (strcmp(val, "24") == 0)
+                cfg->use24 = 1;
+            /* other values ignored */
+        } else if (strcmp(p, "interval") == 0) {
+            double v = atof(val);
+            if (v > 0)
+                cfg->interval = v;
         }
     }
     fclose(f);
@@ -805,8 +827,9 @@ static void do_fetch(const struct config *cfg, int fahrenheit, int use24,
 
 int main(int argc, char **argv)
 {
-    int use24 = 1, fahrenheit = 0;
-    double interval = 3600.0;
+    /* -1 = not set on the command line (fall back to the config file) */
+    int use24 = -1, fahrenheit = -1;
+    double interval = -1.0;
     const char *config_path = NULL;
     /* Output is piped to waybar; flush each JSON line immediately even when
      * stdout is not a terminal. */
@@ -894,10 +917,15 @@ int main(int argc, char **argv)
         else if (!cfg.location_ip &&
                  (!cfg.have_lon || !is_number(cfg.lon)))
             reason = "missing or invalid lon in config file";
-        if (reason)
+        double eff_interval = (interval >= 0) ? interval
+                            : (reason == NULL) ? cfg.interval : 3600.0;
+        if (reason) {
             emit_error(reason);
-        else
-            do_fetch(&cfg, fahrenheit, use24, path);
-        sleep_seconds(interval);
+        } else {
+            int eff_fahrenheit = (fahrenheit >= 0) ? fahrenheit : cfg.fahrenheit;
+            int eff_use24 = (use24 >= 0) ? use24 : cfg.use24;
+            do_fetch(&cfg, eff_fahrenheit, eff_use24, path);
+        }
+        sleep_seconds(eff_interval);
     }
 }
