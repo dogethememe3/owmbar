@@ -1022,6 +1022,19 @@ static void do_fetch(const struct config *cfg, int fahrenheit, int use24,
         tl = append(tip, sizeof tip, tl, "\n");
         tl = append(tip, sizeof tip, tl, "<span font_family='monospace'>");
         char pad[64];
+        /* Inner width of the table in cells; the emoji in the cells render as
+         * a single cell, so the character count matches the rendered width. */
+        int totalw = lblw;
+        for (int d = 0; d < ndays; d++)
+            totalw += colw[d] + 1;
+        /* Top border */
+        tl = append(tip, sizeof tip, tl, "┌");
+        for (int i = 0; i < totalw; i++)
+            tl = append(tip, sizeof tip, tl, "─");
+        tl = append(tip, sizeof tip, tl, "┐");
+        tl = append(tip, sizeof tip, tl, "\n");
+        /* Header row */
+        tl = append(tip, sizeof tip, tl, "│");
         pad_left(pad, sizeof pad, "", lblw);
         tl = append(tip, sizeof tip, tl, pad);
         for (int d = 0; d < ndays; d++) {
@@ -1029,8 +1042,10 @@ static void do_fetch(const struct config *cfg, int fahrenheit, int use24,
             tl = append(tip, sizeof tip, tl, pad);
             tl = append(tip, sizeof tip, tl, " ");
         }
+        tl = append(tip, sizeof tip, tl, "│");
         tl = append(tip, sizeof tip, tl, "\n");
         for (int b = 0; b < nrows; b++) {
+            tl = append(tip, sizeof tip, tl, "│");
             pad_left(pad, sizeof pad, label[b], lblw);
             tl = append(tip, sizeof tip, tl, pad);
             for (int d = 0; d < ndays; d++) {
@@ -1038,8 +1053,14 @@ static void do_fetch(const struct config *cfg, int fahrenheit, int use24,
                 tl = append(tip, sizeof tip, tl, pad);
                 tl = append(tip, sizeof tip, tl, " ");
             }
+            tl = append(tip, sizeof tip, tl, "│");
             tl = append(tip, sizeof tip, tl, "\n");
         }
+        /* Bottom border */
+        tl = append(tip, sizeof tip, tl, "└");
+        for (int i = 0; i < totalw; i++)
+            tl = append(tip, sizeof tip, tl, "─");
+        tl = append(tip, sizeof tip, tl, "┘");
         tl = append(tip, sizeof tip, tl, "</span>");
     }
 
