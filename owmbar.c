@@ -193,6 +193,8 @@ static int load_config(const char *path, struct config *cfg)
             int v = atoi(val);
             if (v >= 1 && v <= 5)
                 cfg->forecast_days = v;
+        } else {
+            fprintf(stderr, "owmbar: unknown config key: %s\n", p);
         }
     }
     fclose(f);
