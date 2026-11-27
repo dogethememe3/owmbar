@@ -67,7 +67,8 @@ Requires only `libc` and the OpenSSL development headers (`libssl` on Arch
 Linux).
 
     make            # builds ./owmbar
-    make install    # installs to ~/.local/bin/owmbar and the man page
+    make install    # installs to /usr/local/bin/owmbar and the man page
+                    # (needs root; override with PREFIX=$HOME/.local)
 
 Or by hand:
 
