@@ -51,12 +51,22 @@ Example:
 Intended use is as a Waybar custom module:
 
     "custom/weather": {
-        "format": "{}",
+        "format": "{} {icon}",
         "tooltip": true,
         "restart-interval": 60,
         "exec": "owmbar --units celsius --time-format 24 --interval 3600",
         "exec-if": "which owmbar",
-        "return-type": "json"
+        "return-type": "json",
+        "format-icons": {
+            "sunny": "☀️",
+            "partly_cloudy": "🌤️",
+            "cloudy": "☁️",
+            "raining": "🌧️",
+            "light_rain": "🌦️",
+            "storm": "⛈️",
+            "snow": "❄️",
+            "mist": "🌫️"
+        }
     }
 
 See `owmbar(1)` for the full option reference and defaults.

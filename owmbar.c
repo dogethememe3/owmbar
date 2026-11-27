@@ -3,7 +3,7 @@
  * Fetches https://api.openweathermap.org/data/2.5/weather over TLS, then prints
  * one line of JSON suitable for waybar custom-script modules:
  *
-*   {"text":"⛅ 23°C","class":"weather-light_rain","tooltip":"<b>Light rain</b>\nFeels like: 21°C\nWind: 3.2 m/s\nHumidity: 64%\nLondon\nObserved: 14:35\n<span font_family='monospace'>       Fri 28/11  Sat 29/11  Sun 30/11  Mon 1/12  Tue 2/12\n01:00:   18°C   17°C   17°C   19°C   23°C\n04:00:   17°C   17°C   18°C   18°C   22°C\n</span>"}
+*   {"text":"23°C/21°C","alt":"light_rain","class":"weather-light_rain","tooltip":"<b>Light rain</b>\nWind: 3.2 m/s\nHumidity: 64%\nLondon\nObserved: 14:35\n<span font_family='monospace'>       Fri 28/11  Sat 29/11  Sun 30/11  Mon 1/12  Tue 2/12\n01:00:   18°C   17°C   17°C   19°C   23°C\n04:00:   17°C   17°C   18°C   18°C   22°C\n</span>"}
  *
  * The API key and location come from a config file (KEY=VALUE lines):
  *
@@ -47,14 +47,17 @@
 #define MAX_RESP  (1UL << 18) /* 256 KiB */
 #define TIMEOUT_S 15
 
-/* OpenWeatherMap icon code (first two digits) -> icon */
+/* OpenWeatherMap icon code (first two digits) -> icon, word */
 static const struct owm {
     const char *code;
     const char *icon;
+    const char *word;
 } owm[] = {
-    {"01", "☀️"},  {"02", "🌤️"}, {"03", "☁️"},  {"04", "☁️"},
-    {"09", "🌧️"}, {"10", "🌦️"}, {"11", "⛈️"}, {"13", "❄️"},
-    {"50", "🌫️"},
+    {"01", "☀️",  "sunny"},       {"02", "🌤️", "partly_cloudy"},
+    {"03", "☁️",  "cloudy"},      {"04", "☁️",  "cloudy"},
+    {"09", "🌧️", "raining"},     {"10", "🌦️", "light_rain"},
+    {"11", "⛈️", "storm"},       {"13", "❄️",  "snow"},
+    {"50", "🌫️", "mist"},
 };
 
 static const char *owm_icon_lookup(const char *code)
@@ -66,6 +69,17 @@ static const char *owm_icon_lookup(const char *code)
                 return owm[i].icon;
     }
     return "☁️";
+}
+
+static const char *owm_word_lookup(const char *code)
+{
+    if (code[0] && code[1]) {
+        char prefix[3] = {code[0], code[1], 0};
+        for (size_t i = 0; i < sizeof owm / sizeof owm[0]; i++)
+            if (strcmp(owm[i].code, prefix) == 0)
+                return owm[i].word;
+    }
+    return "cloudy";
 }
 
 static void usage(void)
@@ -1065,9 +1079,9 @@ static void do_fetch(const struct config *cfg, int fahrenheit, int use24,
     }
 
     fputs("{\"text\":\"", stdout);
-    fputs(owm_icon_lookup(icon), stdout);
-    fputs(" ", stdout);
     printf("%d%s/%d%s", t, unit, f, unit);
+    fputs("\",\"alt\":\"", stdout);
+    fputs(owm_word_lookup(icon), stdout);
     fputs("\",\"class\":\"weather-", stdout);
     fputs(cls[0] ? cls : "unknown", stdout);
     fputs("\",\"tooltip\":\"", stdout);
