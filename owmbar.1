@@ -20,14 +20,16 @@ fetches the current weather from the
 endpoint (and the 5-day forecast endpoint) over TLS, and prints one line of
 JSON per refresh, suitable for waybar custom-script modules:
 .RS
-{"text":"-1°C/-3°C","alt":"❄","class":"weather-snow"}
+{"text":"-1°C/-3°C","alt":"❄","feels_like":"-3°C","wind":"2.1 m/s","class":"weather-snow"}
 .RE
 .PP
 The bar text contains the temperature only; the weather icon is rendered as a separate element ({icon}, resolved from format-icons via the alt value); the tooltip
 contains the description, wind, humidity, city, observation time, and a 4-day forecast rendered as a horizontal table: one
 column per day (with the day name and date as the header) and one row per
 3-hour block (with the time as the label), each cell holding the temperature and weather icon,
-wrapped in a monospace font so the columns stay aligned.
+wrapped in a monospace font so the columns stay aligned. The \fBfeels_like\fR and \fBwind\fR keys carry the
+feels-like temperature and wind speed as formatted strings with units, so they can be used directly in waybar formats;
+\fBwind\fR is an empty string when unavailable or zero.
 .PP
 By default the program loops, printing a new line every hour and sleeping
 between refreshes. To use it as a waybar module, set \fBreturn-type\fR to

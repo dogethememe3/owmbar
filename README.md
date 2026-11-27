@@ -73,6 +73,21 @@ Intended use is as a Waybar custom module:
 
 See `owmbar(1)` for the full option reference and defaults.
 
+## Output
+
+One line of JSON per refresh (use `"return-type": "json"` in waybar):
+
+    {"text":"-1°C/-3°C","alt":"snow","feels_like":"-3°C","wind":"2.1 m/s","class":"weather-snow","tooltip":"..."}
+
+| Key          | Description |
+|--------------|-------------|
+| `text`       | Current temperature and feels-like, e.g. `-1°C/-3°C` |
+| `alt`        | Weather word (e.g. `snow`) resolved to an icon via waybar's `format-icons` |
+| `feels_like` | Feels-like temperature with unit, e.g. `-3°C` or `-25°F` |
+| `wind`       | Wind speed with unit, e.g. `2.1 m/s` or `1.3 mph`; empty string when unavailable or 0 |
+| `class`      | CSS class, e.g. `weather-snow` |
+| `tooltip`    | HTML tooltip: description, wind, humidity, pressure, visibility, sunrise, sunset, observation time, and the forecast table |
+
 ## Compilation
 
 Requires only `libc` and the OpenSSL development headers (`libssl` on Arch

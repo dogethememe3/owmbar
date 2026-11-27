@@ -1364,6 +1364,12 @@ static void do_fetch(const struct config *cfg, int fahrenheit, int use24,
     int t = round_double(temp);
     int f = round_double(feels);
 
+    /* Top-level JSON keys, always emitted to keep the output schema stable. */
+    char feelbuf[32], windbuf[32] = "";
+    snprintf(feelbuf, sizeof feelbuf, "%d%s", f, unit);
+    if (ok_wind && wind > 0)
+        snprintf(windbuf, sizeof windbuf, "%.1f %s", wind, wind_unit);
+
     char cls[64] = "";
     css_class_from(desc, cls, sizeof cls);
     if (desc[0])
@@ -1521,6 +1527,10 @@ static void do_fetch(const struct config *cfg, int fahrenheit, int use24,
     printf("%d%s/%d%s", t, unit, f, unit);
     fputs("\",\"alt\":\"", stdout);
     fputs(owm_lookup(icon)->word, stdout);
+    fputs("\",\"feels_like\":\"", stdout);
+    fputs(feelbuf, stdout);
+    fputs("\",\"wind\":\"", stdout);
+    fputs(windbuf, stdout);
     fputs("\",\"class\":\"weather-", stdout);
     fputs(cls[0] ? cls : "unknown", stdout);
     fputs("\",\"tooltip\":\"", stdout);
