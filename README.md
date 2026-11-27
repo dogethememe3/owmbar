@@ -6,10 +6,10 @@ Weather display for [Waybar](https://github.com/Alexays/Waybar), backed by
 owmbar shows the current weather in a Waybar custom-script module: icon and
 temperature in the bar, with a tooltip carrying the details (feels-like, wind,
 humidity, pressure, visibility, sunrise, sunset, observation time) plus a
-3-day forecast. It loops on its own, refreshing the data every hour
+4-day forecast. It loops on its own, refreshing the data every hour
 (configurable via `--interval`).
 
-The forecast covers the next 3 days; each day lists all 3-hour blocks with
+The forecast covers the next 4 days; each day lists all 3-hour blocks with
 the temperature and icon. Each day starts from the first block after
 midnight (the API grid is aligned to UTC, so the first block is not always
 00:00 in your local timezone). Times follow the `--time-format` option

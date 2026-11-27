@@ -554,7 +554,8 @@ static int get_num_bounded(const char *from, const char *to, const char *key, do
  * first block of each local day is the one closest to midnight (01:00 in
  * CET). A partial first day (its early blocks are in the past and not
  * returned by the API) is skipped so that every shown day starts from
- * midnight. Returns the number of days filled (0-5).
+ * midnight. Only complete days are returned (the partial last day is dropped).
+ * Returns the number of days filled (0-5).
  */
 static int fetch_forecast(const char *host, const char *port, const char *path,
                           struct day_forecast *days)
@@ -632,12 +633,19 @@ static int fetch_forecast(const char *host, const char *port, const char *path,
     if (ndays >= 2 && all[0].nblocks < all[1].nblocks)
         start = 1;
 
+    /* The API's fixed 120h window is not aligned to local day boundaries, so
+     * the last day is usually partial. Show only complete days (a full day's
+     * worth of 3-hour blocks). */
+    int full = 0;
+    for (int d = start; d < ndays; d++)
+        if (all[d].nblocks > full)
+            full = all[d].nblocks;
+
     int result = 0;
-    for (int d = 0; d < 5; d++) {
-        if (start + d < ndays) {
-            days[d] = all[start + d];
-            result++;
-        }
+    for (int d = start; d < ndays && result < 5; d++) {
+        if (all[d].nblocks < full)
+            continue;
+        days[result++] = all[d];
     }
     return result;
 }
