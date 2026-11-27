@@ -65,12 +65,9 @@ Intended use is as a Waybar custom module:
             "light_rain": "🌦️",
             "storm": "⛈️",
             "snow": "❄️",
-            "mist": "\uf75f"
+            "mist": "🌫️"
         }
     }
-
-Icon values are rendered as pango markup; besides emoji, they can be font
-glyphs from the bar's font stack (e.g. `\uf75f` is the Font Awesome smog icon).
 
 See `owmbar(1)` for the full option reference and defaults.
 
