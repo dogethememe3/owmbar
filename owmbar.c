@@ -767,15 +767,15 @@ static void *dns_resolve_thread(void *arg)
         const char *host;
         const char *port;
         struct addrinfo **res;
-        int *rc;
+        int rc; /* 2 = pending, 0 = resolved, -1 = failed */
     } *a = arg;
     struct addrinfo hints = {0};
     hints.ai_family = AF_UNSPEC;
     hints.ai_socktype = SOCK_STREAM;
     *a->res = NULL;
-    *a->rc = -1; /* -1 = failed, 0 = resolved */
+    a->rc = -1; /* -1 = failed, 0 = resolved */
     if (getaddrinfo(a->host, a->port, &hints, a->res) == 0)
-        *a->rc = 0;
+        a->rc = 0;
     free(a);
     return NULL;
 }
@@ -786,15 +786,14 @@ static int resolve_host(const char *host, const char *port, struct addrinfo **re
         const char *host;
         const char *port;
         struct addrinfo **res;
-        int *rc;
+        int rc; /* 2 = pending, 0 = resolved, -1 = failed */
     } *a = malloc(sizeof *a);
     if (!a)
         return -1;
     a->host = host;
     a->port = port;
     a->res = res;
-    int rc = 2; /* 2 = pending, 0 = resolved, -1 = failed */
-    a->rc = &rc;
+    a->rc = 2; /* 2 = pending, 0 = resolved, -1 = failed */
     pthread_t t;
     if (pthread_create(&t, NULL, dns_resolve_thread, a) != 0) {
         free(a);
@@ -804,9 +803,9 @@ static int resolve_host(const char *host, const char *port, struct addrinfo **re
     struct timespec ts = {0, 100 * 1000000}; /* 100 ms */
     for (int i = 0; i < TIMEOUT_S * 10; i++) {
         nanosleep(&ts, &ts);
-        if (rc == 0)
+        if (a->rc == 0)
             return 0;
-        if (rc == -1)
+        if (a->rc == -1)
             return -1;
     }
     return -1; /* timed out */
