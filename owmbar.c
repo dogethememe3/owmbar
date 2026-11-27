@@ -972,7 +972,11 @@ static void do_fetch(const struct config *cfg, int fahrenheit, int use24,
         tl = append(tip, sizeof tip, tl, tbuf);
         tl = append(tip, sizeof tip, tl, "\n");
     }
+    char obsdate[16];
+    strftime(obsdate, sizeof obsdate, "%d/%m", &tmt);
     tl = append(tip, sizeof tip, tl, "Observed: ");
+    tl = append(tip, sizeof tip, tl, obsdate);
+    tl = append(tip, sizeof tip, tl, " ");
     tl = append(tip, sizeof tip, tl, tbuf);
 
     char fquery[512];
