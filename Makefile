@@ -1,5 +1,11 @@
-CC     ?= cc
-CFLAGS ?= -O2 -Wall -Wextra
+ifeq ($(origin CC),default)
+CC      = cc
+endif
+CFLAGS  ?= -O2 -Wall -Wextra -Wformat=2 -Wvla -Wstrict-prototypes \
+           -Wmissing-prototypes -Wpointer-arith -Wwrite-strings -Wshadow
+HARDEN_CFLAGS  = -fstack-protector-strong -fstack-clash-protection -fcf-protection \
+                 -D_FORTIFY_SOURCE=2 -fPIE
+HARDEN_LDFLAGS = -pie -Wl,-z,relro -Wl,-z,now
 LDLIBS  = -lssl -lcrypto
 
 .PHONY: all install clean
@@ -7,7 +13,7 @@ LDLIBS  = -lssl -lcrypto
 all: owmbar
 
 owmbar: owmbar.c
-	$(CC) $(CFLAGS) -o $@ $< $(LDLIBS)
+	$(CC) $(CFLAGS) $(HARDEN_CFLAGS) -o $@ $< $(LDFLAGS) $(HARDEN_LDFLAGS) $(LDLIBS)
 
 install: owmbar
 	install -Dm755 owmbar "${HOME}/.local/bin/owmbar"

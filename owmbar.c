@@ -800,11 +800,11 @@ static void do_fetch(const struct config *cfg, int fahrenheit, int use24,
             tl = append(tip, sizeof tip, tl, days[d].day);
             tl = append(tip, sizeof tip, tl, ":\n");
             for (int b = 0; b < days[d].nblocks; b++) {
-                char tbuf[16];
-                fmt_time(&days[d].blocks[b].tmt, use24, tbuf, sizeof tbuf);
+                char ftbuf[16];
+                fmt_time(&days[d].blocks[b].tmt, use24, ftbuf, sizeof ftbuf);
                 char lbuf[64];
                 snprintf(lbuf, sizeof lbuf, "  %s %d%s %s\n",
-                         tbuf,
+                         ftbuf,
                          (int)(days[d].blocks[b].temp + (days[d].blocks[b].temp >= 0 ? 0.5 : -0.5)),
                          unit, owm_icon_lookup(days[d].blocks[b].icon));
                 tl = append(tip, sizeof tip, tl, lbuf);
