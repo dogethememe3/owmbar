@@ -96,15 +96,17 @@ static void usage(void)
     fprintf(stderr,
             "usage: owmbar [-F] [-A] [--units celsius|fahrenheit] "
             "[--time-format 24|12] [--config PATH] [-h]\n"
-            "  --units celsius|fahrenheit   temperature units (default: celsius)\n"
-            "  --time-format 24|12          24-hour (default) or 12-hour time\n"
-            "  --interval SECONDS           refresh interval in seconds (default: 3600)\n"
-            "  --config PATH                config file (default: ~/.config/owmbar/config)\n"
-            "  --lat LAT                    latitude (requires --lon; overrides config)\n"
-            "  --lon LON                    longitude (requires --lat; overrides config)\n"
-            "  -F                           fahrenheit\n"
-            "  -A                           12-hour (AM/PM) time\n"
-            "  -h, --help                   show this help\n");
+            "  --units celsius|fahrenheit     temperature units (default: celsius)\n"
+            "  --time-format 24|12            24-hour (default) or 12-hour time\n"
+            "  --interval SECONDS             refresh interval in seconds (default: 3600)\n"
+            "  --config PATH                  config file (default: ~/.config/owmbar/config)\n"
+            "  --lat LAT                      latitude (requires --lon; overrides config)\n"
+            "  --lon LON                      longitude (requires --lat; overrides config)\n"
+            "  --forecast-date-format FORMAT  strftime format of the forecast day header\n"
+            "  --once                         fetch once and exit\n"
+            "  -F                             fahrenheit\n"
+            "  -A                             12-hour (AM/PM) time\n"
+            "  -h, --help                     show this help\n");
 }
 
 /* --- config file ------------------------------------------------------ */
