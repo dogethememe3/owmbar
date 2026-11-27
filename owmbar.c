@@ -1094,7 +1094,7 @@ static void do_fetch(const struct config *cfg, int fahrenheit, int use24,
 int main(int argc, char **argv)
 {
     /* -1 = not set on the command line (fall back to the config file) */
-    int use24 = -1, fahrenheit = -1;
+    int use24 = -1, fahrenheit = -1, once = 0;
     double interval = -1.0;
     char forecast_date_format[64] = "";
     char cli_lat[32] = "";
@@ -1166,6 +1166,8 @@ int main(int argc, char **argv)
             }
             snprintf(cli_lon, sizeof cli_lon, "%s", argv[i + 1]);
             i++;
+        } else if (!strcmp(argv[i], "--once")) {
+            once = 1;
         } else if (!strcmp(argv[i], "-F") || !strcmp(argv[i], "--fahrenheit")) {
             fahrenheit = 1;
         } else if (!strcmp(argv[i], "-A") || !strcmp(argv[i], "--ampm")) {
@@ -1232,6 +1234,8 @@ int main(int argc, char **argv)
                 snprintf(cfg.forecast_date_format, sizeof cfg.forecast_date_format, "%s", forecast_date_format);
             do_fetch(&cfg, eff_fahrenheit, eff_use24, path);
         }
+        if (once)
+            break;
         sleep_seconds(eff_interval);
     }
 }
