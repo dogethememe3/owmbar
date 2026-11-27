@@ -70,26 +70,20 @@ static const struct owm {
     {"96", "⛈️", "storm"},       {"99", "⛈️", "storm"},
 };
 
-static const char *owm_icon_lookup(const char *code)
-{
-    if (code[0] && code[1]) {
-        char prefix[3] = {code[0], code[1], 0};
-        for (size_t i = 0; i < sizeof owm / sizeof owm[0]; i++)
-            if (strcmp(owm[i].code, prefix) == 0)
-                return owm[i].icon;
-    }
-    return "☁️";
-}
+/* Fallback entry for unknown icon codes. */
+static const struct owm owm_fallback = {"", "☁️", "cloudy"};
 
-static const char *owm_word_lookup(const char *code)
+/* Look up an OpenWeatherMap icon code (first two digits); returns the
+ * matching table entry, or the fallback entry for unknown codes. */
+static const struct owm *owm_lookup(const char *code)
 {
     if (code[0] && code[1]) {
         char prefix[3] = {code[0], code[1], 0};
         for (size_t i = 0; i < sizeof owm / sizeof owm[0]; i++)
             if (strcmp(owm[i].code, prefix) == 0)
-                return owm[i].word;
+                return &owm[i];
     }
-    return "cloudy";
+    return &owm_fallback;
 }
 
 static void usage(void)
@@ -1040,7 +1034,7 @@ static void do_fetch(const struct config *cfg, int fahrenheit, int use24,
                 if (b < days[d].nblocks)
                     snprintf(cell[d][b], sizeof cell[d][b], "%4d%s %s",
                              round_double(days[d].blocks[b].temp),
-                             unit, owm_icon_lookup(days[d].blocks[b].icon));
+                             unit, owm_lookup(days[d].blocks[b].icon)->icon);
                 else
                     cell[d][b][0] = 0;
                 if ((int)utf8_charlen(cell[d][b]) > colw[d])
@@ -1095,7 +1089,7 @@ static void do_fetch(const struct config *cfg, int fahrenheit, int use24,
     fputs("{\"text\":\"", stdout);
     printf("%d%s/%d%s", t, unit, f, unit);
     fputs("\",\"alt\":\"", stdout);
-    fputs(owm_word_lookup(icon), stdout);
+    fputs(owm_lookup(icon)->word, stdout);
     fputs("\",\"class\":\"weather-", stdout);
     fputs(cls[0] ? cls : "unknown", stdout);
     fputs("\",\"tooltip\":\"", stdout);
