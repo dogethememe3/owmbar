@@ -846,11 +846,14 @@ static void do_fetch(const struct config *cfg, int fahrenheit, int use24,
     char *body = NULL;
     int status = 0;
     int rc = -1;
-    /* Retry a few times so a brief API outage doesn't leave the module
-     * showing an error for a whole interval. */
+    /* Retry connection failures so a brief API outage doesn't leave the
+     * module showing an error for a whole interval; other HTTP errors are
+     * deterministic and not retried. */
     for (int attempt = 0; attempt < 3; attempt++) {
         rc = fetch_json(HOST, PORT, query, &body, &status);
         if (rc == 0)
+            break;
+        if (rc == -2)
             break;
         if (attempt + 1 < 3)
             sleep_seconds(5.0);
