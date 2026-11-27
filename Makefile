@@ -8,7 +8,7 @@ HARDEN_CFLAGS  = -fstack-protector-strong -fstack-clash-protection -fcf-protecti
 HARDEN_LDFLAGS = -pie -Wl,-z,relro -Wl,-z,now
 LDLIBS  = -lssl -lcrypto -pthread
 
-PREFIX  ?= $(HOME)/.local
+PREFIX  ?= /usr/local
 DESTDIR ?=
 BINDIR  = $(DESTDIR)$(PREFIX)/bin
 MANDIR  = $(DESTDIR)$(PREFIX)/share/man
