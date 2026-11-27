@@ -3,7 +3,8 @@
  * Fetches https://api.openweathermap.org/data/2.5/weather over TLS, then prints
  * one line of JSON suitable for waybar custom-script modules:
  *
-*   {"text":"23°C/21°C","alt":"light_rain","class":"weather-light_rain","tooltip":"<b>Light rain</b>\nWind: 3.2 m/s\nHumidity: 64%\nLondon\nObserved: 14:35\n<span font_family='monospace'>       Fri 28/11  Sat 29/11  Sun 30/11  Mon 1/12  Tue 2/12\n01:00:   18°C   17°C   17°C   19°C   23°C\n04:00:   17°C   17°C   18°C   18°C   22°C\n</span>"}
+*   {"text":"18°C/16°C","alt":"light_rain","class":"weather-light_rain",
+*    "tooltip":"<b>Light rain in the city</b>\nWind: 3.2 m/s from 180°\nHumidity: 64%\nPressure: 1013 hPa\nVisibility: 9.5 km\nSunrise: 07:12\nSunset: 16:45\nObserved: 14/11 14:35\n<span font_family='monospace'>┌──────────────────────────────\n│       Fri 14/11 Sat 15/11 Sun 16/11 \n│ 01:00:    18°C 🌦️   17°C ☁️   17°C ☁️ \n│ 04:00:    17°C 🌦️   17°C ☁️   18°C ☀️ \n└──────────────────────────────</span>"}
  *
  * The API key and location come from a config file (KEY=VALUE lines):
  *
