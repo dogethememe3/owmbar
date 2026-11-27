@@ -88,12 +88,19 @@ Latitude (required for \fBlocation=manual\fB).
 .B lon
 Longitude (required for \fBlocation=manual\fB).
 .PP
+With \fBlocation=ip\fB, the resolved location is cached in
+\fB~/.config/owmbar/last_location\fB and used as a fallback when the IP
+lookup is unavailable.
+.PP
 The file contains an API key; keep its mode \fB0600\fB. If the file does not
 exist, it is created on first run with a template (empty \fBapi_key\fB and
 \fBlocation=ip\fB); the \fBapi_key\fB must then be filled in.
 .SH FILES
 .B ~/.config/owmbar/config
 Configuration file (created on first run if missing).
+.B ~/.config/owmbar/last_location
+Cached location (\fBlat\fB,\fBlon\fB) used as a fallback when the IP lookup
+is unavailable. Created automatically with \fBlocation=ip\fB.
 .B ~/.local/bin/owmbar
 Binary, installed by \fBmake install\fB.
 .B ~/.local/share/man/man1/owmbar.1

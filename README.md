@@ -68,6 +68,10 @@ config file (empty `api_key`, `location=ip`) are created automatically.
 | `lat`      | —       | Latitude, required for `location=manual` |
 | `lon`      | —       | Longitude, required for `location=manual` |
 
+With `location=ip`, the resolved location is cached in
+`~/.config/owmbar/last_location` and used as a fallback when the IP lookup
+is unavailable.
+
 Example:
 
     # ~/.config/owmbar/config

@@ -398,6 +398,61 @@ static int resolve_ip_location(char *lat, size_t lat_sz, char *lon, size_t lon_s
     return rc;
 }
 
+/*
+ * Cache the resolved location next to the config file so it can be used as a
+ * fallback when the IP lookup is unavailable.
+ */
+static void save_location_cache(const char *config_path, const char *lat,
+                                const char *lon)
+{
+    char dir[PATH_MAX];
+    snprintf(dir, sizeof dir, "%s", config_path);
+    char *slash = strrchr(dir, '/');
+    if (!slash)
+        return;
+    *slash = 0;
+    char file[PATH_MAX + 16];
+    snprintf(file, sizeof file, "%s/last_location", dir);
+    FILE *f = fopen(file, "w");
+    if (!f)
+        return;
+    fprintf(f, "%s,%s\n", lat, lon);
+    fclose(f);
+}
+
+/* Load the cached location. Returns 0 on success, -1 if none is cached. */
+static int load_location_cache(const char *config_path, char *lat, size_t lat_sz,
+                               char *lon, size_t lon_sz)
+{
+    char dir[PATH_MAX];
+    snprintf(dir, sizeof dir, "%s", config_path);
+    char *slash = strrchr(dir, '/');
+    if (!slash)
+        return -1;
+    *slash = 0;
+    char file[PATH_MAX + 16];
+    snprintf(file, sizeof file, "%s/last_location", dir);
+    FILE *f = fopen(file, "r");
+    if (!f)
+        return -1;
+    char line[128] = "";
+    if (!fgets(line, sizeof line, f)) {
+        fclose(f);
+        return -1;
+    }
+    fclose(f);
+    line[strcspn(line, "\r\n")] = 0;
+    char *comma = strchr(line, ',');
+    if (!comma)
+        return -1;
+    *comma = 0;
+    if (!is_number(line) || !is_number(comma + 1))
+        return -1;
+    snprintf(lat, lat_sz, "%s", line);
+    snprintf(lon, lon_sz, "%s", comma + 1);
+    return 0;
+}
+
 /* --- forecast ------------------------------------------------------------ */
 
 struct forecast_block {
@@ -604,13 +659,18 @@ static void sleep_seconds(double secs)
 }
 
 /* Fetch from the API and print one line of JSON (success or error). */
-static void do_fetch(const struct config *cfg, int fahrenheit, int use24)
+static void do_fetch(const struct config *cfg, int fahrenheit, int use24,
+                     const char *config_path)
 {
     char lat[32], lon[32];
     if (cfg->location_ip) {
         if (resolve_ip_location(lat, sizeof lat, lon, sizeof lon) != 0) {
-            emit_error("cannot resolve location from IP");
-            return;
+            if (load_location_cache(config_path, lat, sizeof lat, lon, sizeof lon) != 0) {
+                emit_error("cannot resolve location from IP and no cached location");
+                return;
+            }
+        } else {
+            save_location_cache(config_path, lat, lon);
         }
     } else {
         snprintf(lat, sizeof lat, "%s", cfg->lat);
@@ -835,7 +895,7 @@ int main(int argc, char **argv)
         if (reason)
             emit_error(reason);
         else
-            do_fetch(&cfg, fahrenheit, use24);
+            do_fetch(&cfg, fahrenheit, use24, path);
         sleep_seconds(interval);
     }
 }
