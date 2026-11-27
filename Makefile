@@ -8,16 +8,28 @@ HARDEN_CFLAGS  = -fstack-protector-strong -fstack-clash-protection -fcf-protecti
 HARDEN_LDFLAGS = -pie -Wl,-z,relro -Wl,-z,now
 LDLIBS  = -lssl -lcrypto -pthread
 
-.PHONY: all install clean
+PREFIX  ?= $(HOME)/.local
+DESTDIR ?=
+BINDIR  = $(DESTDIR)$(PREFIX)/bin
+MANDIR  = $(DESTDIR)$(PREFIX)/share/man
+MAN1DIR = $(MANDIR)/man1
+
+.PHONY: all install uninstall clean
 
 all: owmbar
 
 owmbar: owmbar.c
 	$(CC) $(CFLAGS) $(HARDEN_CFLAGS) -o $@ $< $(LDFLAGS) $(HARDEN_LDFLAGS) $(LDLIBS)
 
-install: owmbar
-	install -Dm755 owmbar "${HOME}/.local/bin/owmbar"
-	install -Dm644 owmbar.1 "${HOME}/.local/share/man/man1/owmbar.1"
+install: owmbar owmbar.1
+	install -d $(BINDIR)
+	install -m 755 owmbar $(BINDIR)/owmbar
+	install -d $(MAN1DIR)
+	install -m 644 owmbar.1 $(MAN1DIR)/owmbar.1
+
+uninstall:
+	rm -f $(BINDIR)/owmbar
+	rm -f $(MAN1DIR)/owmbar.1
 
 clean:
 	rm -f owmbar
