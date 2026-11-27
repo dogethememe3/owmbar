@@ -119,6 +119,7 @@ struct config {
     int use24;       /* 1 = 24h (default), 0 = 12h */
     double interval; /* refresh interval in seconds (default 3600) */
     char forecast_date_format[64]; /* strftime format of the forecast day header */
+    int forecast_days; /* days shown in the forecast table (default 0 = all) */
 };
 
 static int load_config(const char *path, struct config *cfg)
@@ -130,6 +131,7 @@ static int load_config(const char *path, struct config *cfg)
     cfg->fahrenheit = 0;  /* default: celsius */
     cfg->use24 = 1;       /* default: 24h */
     cfg->interval = 3600.0; /* default: 1 hour */
+    cfg->forecast_days = 0; /* default: all days */
     snprintf(cfg->forecast_date_format, sizeof cfg->forecast_date_format,
              "%s", "%a %d/%m"); /* default: e.g. "Sat 29/11" */
     char line[512];
@@ -185,6 +187,10 @@ static int load_config(const char *path, struct config *cfg)
                 cfg->interval = v;
         } else if (strcmp(p, "forecast-date-format") == 0) {
             snprintf(cfg->forecast_date_format, sizeof cfg->forecast_date_format, "%s", val);
+        } else if (strcmp(p, "forecast-days") == 0) {
+            int v = atoi(val);
+            if (v >= 1 && v <= 5)
+                cfg->forecast_days = v;
         }
     }
     fclose(f);
@@ -225,7 +231,8 @@ static int ensure_config(const char *path)
         "# lon=\n"
         "# units=celsius|fahrenheit\n"
         "# time-format=24|12\n"
-        "# interval=3600\n";
+        "# interval=3600\n"
+        "# forecast-days=1-5\n";
     if (write(fd, tmpl, sizeof tmpl - 1) < 0) {
         close(fd);
         return -1;
@@ -999,6 +1006,8 @@ static void do_fetch(const struct config *cfg, int fahrenheit, int use24,
                 fquery, sizeof fquery);
     struct day_forecast days[5];
     int ndays = fetch_forecast(HOST, PORT, fquery, days);
+    if (cfg->forecast_days > 0 && ndays > cfg->forecast_days)
+        ndays = cfg->forecast_days;
     if (ndays > 0) {
         /* Horizontal table: one column per day, one row per 3-hour step. */
         char header[5][64];

@@ -127,6 +127,10 @@ Refresh interval in seconds. Default: \fB3600\fB. Must be positive.
 .B forecast-date-format
 strftime format of the forecast day header (day name and date).
 Default: \fB%a %d/%m\fB (e.g. "Sat 29/11").
+.TP
+.B forecast-days
+Number of days shown in the tooltip forecast table (\fB1\fB to \fB5\fB).
+Default: all available days (up to \fB5\fB).
 .PP
 With \fBlocation=ip\fB, the resolved location is cached in
 \fB~/.config/owmbar/last_location\fB and used as a fallback when the IP

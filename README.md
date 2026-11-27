@@ -31,6 +31,7 @@ config file (empty `api_key`, `location=ip`) are created automatically.
 | `time-format`| `24`      | `24` or `12` hour time in the tooltip |
 | `interval`   | `3600`    | Refresh interval in seconds |
 | `forecast-date-format` | `%a %d/%m` | Format of the forecast day header (strftime) |
+| `forecast-days`  | `5`       | Number of days shown in the tooltip forecast table (1–5); default shows all available days |
 
 With `location=ip`, the resolved location is cached in
 `~/.config/owmbar/last_location` and used as a fallback when the IP lookup
