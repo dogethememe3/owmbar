@@ -4,7 +4,7 @@ Weather display for [Waybar](https://github.com/Alexays/Waybar), backed by
 [OpenWeatherMap](https://openweathermap.org/).
 
 owmbar shows the current weather in a Waybar custom-script module: icon and
-temperature in the bar, with a tooltip carrying the details (feels-like, wind,
+temperature (and feels-like) in the bar, with a tooltip carrying the details (wind,
 humidity, pressure, visibility, sunrise, sunset, observation time) plus a
 4-day forecast. It loops on its own, refreshing the data every hour
 (configurable via `--interval`).

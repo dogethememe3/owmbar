@@ -919,8 +919,7 @@ static void do_fetch(const struct config *cfg, int fahrenheit, int use24,
 
     static char tip[8192];
     int tl = 0;
-    char fb[16], wb[32], hbuf[16], pbuf[16], vbuf[16];
-    snprintf(fb, sizeof fb, "%d", f);
+    char wb[32], hbuf[16], pbuf[16], vbuf[16];
     if (ok_wind && wind > 0)
         snprintf(wb, sizeof wb, ok_deg ? "%.1f %s from %.0f°" : "%.1f %s",
                  wind, wind_unit, deg);
@@ -934,10 +933,6 @@ static void do_fetch(const struct config *cfg, int fahrenheit, int use24,
         tl = append(tip, sizeof tip, tl, name);
     }
     tl = append(tip, sizeof tip, tl, "</b>\n");
-    tl = append(tip, sizeof tip, tl, "Feels like: ");
-    tl = append(tip, sizeof tip, tl, fb);
-    tl = append(tip, sizeof tip, tl, unit);
-    tl = append(tip, sizeof tip, tl, "\n");
     if (ok_wind && wind > 0) {
         tl = append(tip, sizeof tip, tl, "Wind: ");
         tl = append(tip, sizeof tip, tl, wb);
@@ -1047,7 +1042,7 @@ static void do_fetch(const struct config *cfg, int fahrenheit, int use24,
     fputs("{\"text\":\"", stdout);
     fputs(owm_icon_lookup(icon), stdout);
     fputs(" ", stdout);
-    printf("%d%s", t, unit);
+    printf("%d%s/%d%s", t, unit, f, unit);
     fputs("\",\"class\":\"weather-", stdout);
     fputs(cls[0] ? cls : "unknown", stdout);
     fputs("\",\"tooltip\":\"", stdout);
