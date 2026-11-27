@@ -106,7 +106,7 @@ static int load_config(const char *path, struct config *cfg)
     cfg->use24 = 1;       /* default: 24h */
     cfg->interval = 3600.0; /* default: 1 hour */
     snprintf(cfg->forecast_date_format, sizeof cfg->forecast_date_format,
-             "%s", "%A %d/%m/%y"); /* default: e.g. "Saturday 29/11/25" */
+             "%s", "%a %d/%m"); /* default: e.g. "Sat 29/11" */
     char line[512];
     while (fgets(line, sizeof line, f)) {
         char *p = line;
@@ -673,18 +673,32 @@ static int append(char *buf, size_t size, int pos, const char *s)
 }
 
 /* Left-align s in out, space-padded to width w (bounded by n bytes). */
+/* Number of UTF-8 characters in s. */
+static size_t utf8_charlen(const char *s)
+{
+    size_t n = 0;
+    for (const unsigned char *p = (const unsigned char *)s; *p; p++) {
+        if ((*p & 0xC0) == 0x80)
+            continue; /* continuation byte */
+        n++;
+    }
+    return n;
+}
+
+/* Pad s on the right with spaces so the result is w characters wide. */
 static void pad_left(char *out, size_t n, const char *s, int w)
 {
-    size_t len = strlen(s);
+    size_t bytes = strlen(s);
+    size_t chars = utf8_charlen(s);
     size_t total = (size_t)w;
-    if (len > total)
-        len = total;
+    if (chars > total)
+        chars = total;
     if (total > n - 1)
         total = n - 1;
-    memcpy(out, s, len);
-    for (size_t i = len; i < total; i++)
+    memcpy(out, s, bytes);
+    for (size_t i = bytes; i < bytes + (total - chars); i++)
         out[i] = ' ';
-    out[total] = 0;
+    out[bytes + (total - chars)] = 0;
 }
 
 /* desc -> css class: lowercase, first comma part, spaces -> _ */
@@ -978,15 +992,15 @@ static void do_fetch(const struct config *cfg, int fahrenheit, int use24,
             char ftbuf[16];
             fmt_time(&days[0].blocks[b].tmt, use24, ftbuf, sizeof ftbuf);
             snprintf(label[b], sizeof label[b], "%s: ", ftbuf);
-            if ((int)strlen(label[b]) > lblw)
-                lblw = (int)strlen(label[b]);
+            if ((int)utf8_charlen(label[b]) > lblw)
+                lblw = (int)utf8_charlen(label[b]);
         }
         for (int d = 0; d < ndays; d++) {
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Wformat-nonliteral"
             strftime(header[d], sizeof header[d], cfg->forecast_date_format, &days[d].tmt);
 #pragma GCC diagnostic pop
-            colw[d] = (int)strlen(header[d]);
+            colw[d] = (int)utf8_charlen(header[d]);
             for (int b = 0; b < nrows; b++) {
                 if (b < days[d].nblocks)
                     snprintf(cell[d][b], sizeof cell[d][b], "%4d%s",
@@ -994,8 +1008,8 @@ static void do_fetch(const struct config *cfg, int fahrenheit, int use24,
                              unit);
                 else
                     cell[d][b][0] = 0;
-                if ((int)strlen(cell[d][b]) > colw[d])
-                    colw[d] = (int)strlen(cell[d][b]);
+                if ((int)utf8_charlen(cell[d][b]) > colw[d])
+                    colw[d] = (int)utf8_charlen(cell[d][b]);
             }
         }
         tl = append(tip, sizeof tip, tl, "\n");
@@ -1006,7 +1020,7 @@ static void do_fetch(const struct config *cfg, int fahrenheit, int use24,
         for (int d = 0; d < ndays; d++) {
             pad_left(pad, sizeof pad, header[d], colw[d]);
             tl = append(tip, sizeof tip, tl, pad);
-            tl = append(tip, sizeof tip, tl, "  ");
+            tl = append(tip, sizeof tip, tl, " ");
         }
         tl = append(tip, sizeof tip, tl, "\n");
         for (int b = 0; b < nrows; b++) {
@@ -1015,7 +1029,7 @@ static void do_fetch(const struct config *cfg, int fahrenheit, int use24,
             for (int d = 0; d < ndays; d++) {
                 pad_left(pad, sizeof pad, cell[d][b], colw[d]);
                 tl = append(tip, sizeof tip, tl, pad);
-                tl = append(tip, sizeof tip, tl, "  ");
+                tl = append(tip, sizeof tip, tl, " ");
             }
             tl = append(tip, sizeof tip, tl, "\n");
         }
