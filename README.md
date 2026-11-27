@@ -14,42 +14,6 @@ Bar text (minimal):
 
     ❄️ -1°C
 
-Tooltip:
-
-    <b>snow</b>
-    Feels like: -3°C
-    Wind: 1.3 m/s
-    Humidity: 84%
-    Observed: 00:15
-    Forecast:
-    Fri:
-      00: -1°C ❄️
-      03: -1°C ❄️
-      06: -2°C ❄️
-      09: -3°C ❄️
-      12: -2°C ❄️
-      15: -2°C ❄️
-      18: -2°C ❄️
-      21: -2°C ❄️
-    Sat:
-      00: -2°C ☁️
-      03: -3°C ☁️
-      06: -4°C ☁️
-      09: -4°C ☁️
-      12: -3°C ☀️
-      15: -6°C ☀️
-      18: -7°C ☀️
-      21: -7°C ☀️
-    Sun:
-      00: -9°C ☁️
-      03: -8°C ☁️
-      06: -8°C ☁️
-      09: -6°C 🌤️
-      12: -5°C 🌤️
-      15: -7°C ☁️
-      18: -8°C ☁️
-      21: -9°C ☁️
-
 The forecast covers the next 3 days; each day lists all 3-hour blocks with
 the temperature and icon. Each day starts from the first block after
 midnight (the API grid is aligned to UTC, so the first block is not always
