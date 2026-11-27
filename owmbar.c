@@ -720,7 +720,7 @@ static void do_fetch(const struct config *cfg, int fahrenheit, int use24,
         return;
     }
 
-    double temp = 0, feels = 0, humidity = 0, wind = 0, dt = 0, cod = -1, pressure = 0, visibility = 0, deg = 0;
+    double temp = 0, feels = 0, humidity = 0, wind = 0, dt = 0, cod = -1, pressure = 0, visibility = 0, deg = 0, sunrise = 0, sunset = 0;
     char icon[16] = "", desc[128] = "", name[64] = "";
 
     if (get_num(body, "\"temp\"", &temp) != 0 ||
@@ -736,6 +736,8 @@ static void do_fetch(const struct config *cfg, int fahrenheit, int use24,
     int ok_vis = get_num(body, "\"visibility\"", &visibility) == 0;
     int ok_deg = get_num(body, "\"deg\"", &deg) == 0;
     get_num(body, "\"dt\"", &dt);
+    get_num(body, "\"sunrise\"", &sunrise);
+    get_num(body, "\"sunset\"", &sunset);
     get_str_from(body, "\"name\"", name, sizeof name);
 
     const char *w = strstr(body, "\"weather\"");
@@ -806,6 +808,23 @@ static void do_fetch(const struct config *cfg, int fahrenheit, int use24,
         tl = append(tip, sizeof tip, tl, "Visibility: ");
         tl = append(tip, sizeof tip, tl, vbuf);
         tl = append(tip, sizeof tip, tl, " km\n");
+    }
+    struct tm st = {0};
+    if (sunrise > 0) {
+        time_t st_time = (time_t)sunrise;
+        localtime_r(&st_time, &st);
+        fmt_time(&st, use24, tbuf, sizeof tbuf);
+        tl = append(tip, sizeof tip, tl, "Sunrise: ");
+        tl = append(tip, sizeof tip, tl, tbuf);
+        tl = append(tip, sizeof tip, tl, "\n");
+    }
+    if (sunset > 0) {
+        time_t st_time = (time_t)sunset;
+        localtime_r(&st_time, &st);
+        fmt_time(&st, use24, tbuf, sizeof tbuf);
+        tl = append(tip, sizeof tip, tl, "Sunset: ");
+        tl = append(tip, sizeof tip, tl, tbuf);
+        tl = append(tip, sizeof tip, tl, "\n");
     }
     tl = append(tip, sizeof tip, tl, "Observed: ");
     tl = append(tip, sizeof tip, tl, tbuf);
