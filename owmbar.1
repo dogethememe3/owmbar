@@ -6,6 +6,7 @@ owmbar \- weather display for waybar
 [\fB\-\-units\fR celsius|fahrenheit]
 [\fB\-\-time-format\fR 24|12]
 [\fB\-\-interval\fR SECONDS]
+[\fB\-\-forecast-date-format\fR FORMAT]
 [\fB\-\-config\fR PATH]
 [\fB\-\-F\]
 [\fB\-\-A\]
@@ -17,14 +18,14 @@ fetches the current weather from the
 endpoint (and the 5-day forecast endpoint) over TLS, and prints one line of
 JSON per refresh, suitable for waybar custom-script modules:
 .RS
-{"text":"❄ -1°C","class":"weather-snow","tooltip":"<b>snow</b>\\nFeels like: -3°C\\nWind: 1.3 m/s\\nHumidity: 84%\\nObserved: 00:15\\nForecast:\\nFri:\\n  00:00 -1°C ❄\\n  03:00 -1°C ❄\\n  06:00 -2°C ❄\\n  09:00 -3°C ❄\\n  12:00 -2°C ❄\\n  15:00 -2°C ❄\\n  18:00 -2°C ❄\\n  21:00 -2°C ❄\\nSat:\\n  00:00 -2°C ☁\\n  03:00 -3°C ☁\\n  06:00 -4°C ☁\\n  09:00 -4°C ☁\\n  12:00 -3°C ☀\\n  15:00 -6°C ☀\\n  18:00 -7°C ☀\\n  21:00 -7°C ☀\\nSun:\\n  00:00 -9°C ☁\\n  03:00 -8°C ☁\\n  06:00 -8°C ☁\\n  09:00 -6°C 🌤\\n  12:00 -5°C 🌤\\n  15:00 -7°C ☁\\n  18:00 -8°C ☁\\n  21:00 -9°C ☁"}
+{"text":"❄ -1°C","class":"weather-snow","tooltip":"<b>Snow in the city</b>\\nFeels like: -3°C\\nWind: 1.3 m/s from 210°\\nHumidity: 84%\\nPressure: 1013 hPa\\nVisibility: 10.0 km\\nObserved: 00:15\\nFriday 28/11/25:\\n  00:00 -1°C ❄\\n  03:00 -1°C ❄\\n  06:00 -2°C ❄\\n  09:00 -3°C ❄\\n  12:00 -2°C ❄\\n  15:00 -2°C ❄\\n  18:00 -2°C ❄\\n  21:00 -2°C ❄\\nSaturday 29/11/25:\\n  00:00 -2°C ☁\\n  03:00 -3°C ☁\\n  06:00 -4°C ☁\\n  09:00 -4°C ☁\\n  12:00 -3°C ☀\\n  15:00 -6°C ☀\\n  18:00 -7°C ☀\\n  21:00 -7°C ☀\\nSunday 30/11/25:  00:00 -9°C ☁\\n  03:00 -8°C ☁\\n  06:00 -8°C ☁\\n  09:00 -6°C 🌤\\n  12:00 -5°C 🌤\\n  15:00 -7°C ☁\\n  18:00 -8°C ☁\\n  21:00 -9°C ☁"}
 .RE
 .PP
 The bar text contains the weather icon and the temperature only; the tooltip
 contains the description, feels-like temperature, wind, humidity, city,
 observation time, and a 3-day forecast (each day starting from the first
-block after midnight, with the day name on its own line, followed by one line
-per 3-hour block: time, temperature and icon).
+block after midnight, with the day name and date on its own line, followed by
+one line per 3-hour block: time, temperature and icon).
 .PP
 By default the program loops, printing a new line every hour and sleeping
 between refreshes. To use it as a waybar module, set \fBreturn-type\fR to
@@ -55,6 +56,9 @@ Default: \fB24\fR.
 .B \-\-interval SECONDS
 Refresh interval in seconds. Default: \fB3600\fR.
 The value must be positive.
+.TP
+.B \-\-forecast-date-format FORMAT
+strftime format of the forecast day header. Default: \fB%A %d/%m/%y\fR.
 .TP
 .B \-\-config PATH
 Path of the configuration file.
@@ -98,6 +102,10 @@ tooltip.
 .TP
 .B interval
 Refresh interval in seconds. Default: \fB3600\fB. Must be positive.
+.TP
+.B forecast-date-format
+strftime format of the forecast day header (day name and date).
+Default: \fB%A %d/%m/%y\fB (e.g. "Saturday 29/11/25").
 .PP
 With \fBlocation=ip\fB, the resolved location is cached in
 \fB~/.config/owmbar/last_location\fB and used as a fallback when the IP

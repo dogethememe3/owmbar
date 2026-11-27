@@ -91,6 +91,7 @@ struct config {
     int fahrenheit;  /* 1 = fahrenheit, 0 = celsius (default) */
     int use24;       /* 1 = 24h (default), 0 = 12h */
     double interval; /* refresh interval in seconds (default 3600) */
+    char forecast_date_format[64]; /* strftime format of the forecast day header */
 };
 
 static int load_config(const char *path, struct config *cfg)
@@ -102,6 +103,8 @@ static int load_config(const char *path, struct config *cfg)
     cfg->fahrenheit = 0;  /* default: celsius */
     cfg->use24 = 1;       /* default: 24h */
     cfg->interval = 3600.0; /* default: 1 hour */
+    snprintf(cfg->forecast_date_format, sizeof cfg->forecast_date_format,
+             "%s", "%A %d/%m/%y"); /* default: e.g. "Saturday 29/11/25" */
     char line[512];
     while (fgets(line, sizeof line, f)) {
         char *p = line;
@@ -153,6 +156,8 @@ static int load_config(const char *path, struct config *cfg)
             double v = atof(val);
             if (v > 0)
                 cfg->interval = v;
+        } else if (strcmp(p, "forecast-date-format") == 0) {
+            snprintf(cfg->forecast_date_format, sizeof cfg->forecast_date_format, "%s", val);
         }
     }
     fclose(f);
@@ -485,7 +490,7 @@ struct forecast_block {
 
 struct day_forecast {
     char date[11]; /* YYYY-MM-DD */
-    char day[4];   /* e.g. "Fri" */
+    struct tm tmt; /* local time of the first block (for the day header) */
     int nblocks;
     struct forecast_block blocks[8];
 };
@@ -539,10 +544,9 @@ static int fetch_forecast(const char *host, const char *port, const char *path,
         if (!localtime_r(&ts, &tmt))
             goto next_entry;
 
-        char date[11], day[4];
+        char date[11];
         if (!strftime(date, sizeof date, "%Y-%m-%d", &tmt))
             goto next_entry;
-        strftime(day, sizeof day, "%a", &tmt);
 
         int i = -1;
         for (int d = 0; d < 4; d++) {
@@ -557,7 +561,7 @@ static int fetch_forecast(const char *host, const char *port, const char *path,
                     i = d;
                     ndays++;
                     snprintf(all[i].date, sizeof all[i].date, "%s", date);
-                    snprintf(all[i].day, sizeof all[i].day, "%s", day);
+                    all[i].tmt = tmt;
                     break;
                 }
         }
@@ -815,7 +819,12 @@ static void do_fetch(const struct config *cfg, int fahrenheit, int use24,
     if (ndays > 0) {
         tl = append(tip, sizeof tip, tl, "\n");
         for (int d = 0; d < ndays; d++) {
-            tl = append(tip, sizeof tip, tl, days[d].day);
+            char daybuf[32];
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wformat-nonliteral"
+            strftime(daybuf, sizeof daybuf, cfg->forecast_date_format, &days[d].tmt);
+#pragma GCC diagnostic pop
+            tl = append(tip, sizeof tip, tl, daybuf);
             tl = append(tip, sizeof tip, tl, ":\n");
             for (int b = 0; b < days[d].nblocks; b++) {
                 char ftbuf[16];
@@ -848,6 +857,7 @@ int main(int argc, char **argv)
     /* -1 = not set on the command line (fall back to the config file) */
     int use24 = -1, fahrenheit = -1;
     double interval = -1.0;
+    char forecast_date_format[64] = "";
     const char *config_path = NULL;
     /* Output is piped to waybar; flush each JSON line immediately even when
      * stdout is not a terminal. */
@@ -891,6 +901,11 @@ int main(int argc, char **argv)
                 fprintf(stderr, "owmbar: --interval must be positive\n");
                 return 1;
             }
+            i++;
+        } else if (!strcmp(argv[i], "--forecast-date-format")) {
+            if (i + 1 >= argc)
+                return 1;
+            snprintf(forecast_date_format, sizeof forecast_date_format, "%s", argv[i + 1]);
             i++;
         } else if (!strcmp(argv[i], "-F") || !strcmp(argv[i], "--fahrenheit")) {
             fahrenheit = 1;
@@ -942,6 +957,8 @@ int main(int argc, char **argv)
         } else {
             int eff_fahrenheit = (fahrenheit >= 0) ? fahrenheit : cfg.fahrenheit;
             int eff_use24 = (use24 >= 0) ? use24 : cfg.use24;
+            if (forecast_date_format[0])
+                snprintf(cfg.forecast_date_format, sizeof cfg.forecast_date_format, "%s", forecast_date_format);
             do_fetch(&cfg, eff_fahrenheit, eff_use24, path);
         }
         sleep_seconds(eff_interval);
