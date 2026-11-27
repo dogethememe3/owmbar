@@ -3,7 +3,7 @@
  * Fetches https://api.openweathermap.org/data/2.5/weather over TLS, then prints
  * one line of JSON suitable for waybar custom-script modules:
  *
- *   {"text":"⛅ 23°C","class":"weather-light_rain","tooltip":"<b>Light rain</b>\nFeels like: 21°C\nWind: 3.2 m/s\nHumidity: 64%\nLondon\nObserved: 14:35\nForecast:\nFri: 00: 18°C ☀️ 03: 17°C ☀️ 06: 17°C ⛅ 09: 19°C ⛅ 12: 23°C ⛅ 15: 23°C ☀️ 18: 21°C ⛅ 21: 19°C ⛅"}
+ *   {"text":"⛅ 23°C","class":"weather-light_rain","tooltip":"<b>Light rain</b>\nFeels like: 21°C\nWind: 3.2 m/s\nHumidity: 64%\nLondon\nObserved: 14:35\nForecast:\nFri:\n  00: 18°C ☀️\n  03: 17°C ☀️\n  06: 17°C ⛅\n  09: 19°C ⛅\n  12: 23°C ⛅\n  15: 23°C ☀️\n  18: 21°C ⛅\n  21: 19°C ⛅"}
  *
  * The API key and location come from a config file (KEY=VALUE lines):
  *
@@ -15,7 +15,9 @@
  * By default the location is resolved automatically from the client IP
  * (ipinfo.io); set location=manual to use lat/lon from the config instead.
  *
- * The config file contains an API key — keep it 0600.
+ * The config file contains an API key — keep it 0600. On first run the
+ * config directory (~/.config/owmbar) and file are created with a template
+ * (empty api_key, location=ip); fill in the api_key to use the bar.
  *
  * Dependencies: libc + OpenSSL only.
  *
@@ -25,12 +27,14 @@
 #define _POSIX_C_SOURCE 200809
 #include <ctype.h>
 #include <errno.h>
+#include <fcntl.h>
 #include <limits.h>
 #include <netdb.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/socket.h>
+#include <sys/stat.h>
 #include <sys/time.h>
 #include <time.h>
 #include <unistd.h>
@@ -130,6 +134,46 @@ static int load_config(const char *path, struct config *cfg)
         }
     }
     fclose(f);
+    return 0;
+}
+
+/* Create all missing parent directories of path (root to leaf). */
+static int mkdir_parents(const char *path)
+{
+    char dir[PATH_MAX];
+    snprintf(dir, sizeof dir, "%s", path);
+    size_t len = strlen(dir);
+    for (size_t i = 1; i < len; i++) {
+        if (dir[i] == '/') {
+            dir[i] = 0;
+            if (mkdir(dir, 0700) != 0 && errno != EEXIST)
+                return -1;
+            dir[i] = '/';
+        }
+    }
+    return 0;
+}
+
+/* Create the config directory and a template config file if missing. */
+static int ensure_config(const char *path)
+{
+    if (mkdir_parents(path) != 0)
+        return -1;
+    int fd = open(path, O_WRONLY | O_CREAT | O_EXCL, 0600);
+    if (fd < 0)
+        return errno == EEXIST ? 0 : -1;
+    static const char tmpl[] =
+        "# owmbar configuration\n"
+        "# Put your OpenWeatherMap API key in api_key.\n"
+        "api_key=\n"
+        "location=ip\n"
+        "# lat=\n"
+        "# lon=\n";
+    if (write(fd, tmpl, sizeof tmpl - 1) < 0) {
+        close(fd);
+        return -1;
+    }
+    close(fd);
     return 0;
 }
 
@@ -653,20 +697,16 @@ static void do_fetch(const struct config *cfg, int fahrenheit, int use24)
     if (ndays > 0) {
         tl = append(tip, sizeof tip, tl, "\nForecast:\n");
         for (int d = 0; d < ndays; d++) {
-            char line[256];
-            int ll = 0;
-            char lbuf[64];
-            snprintf(lbuf, sizeof lbuf, "%s:", days[d].day);
-            ll = append(line, sizeof line, ll, lbuf);
+            tl = append(tip, sizeof tip, tl, days[d].day);
+            tl = append(tip, sizeof tip, tl, ":\n");
             for (int b = 0; b < days[d].nblocks; b++) {
-                snprintf(lbuf, sizeof lbuf, " %02d: %d%s %s",
+                char lbuf[64];
+                snprintf(lbuf, sizeof lbuf, "  %02d: %d%s %s\n",
                          days[d].blocks[b].hour,
                          (int)(days[d].blocks[b].temp + (days[d].blocks[b].temp >= 0 ? 0.5 : -0.5)),
                          unit, owm_icon_lookup(days[d].blocks[b].icon));
-                ll = append(line, sizeof line, ll, lbuf);
+                tl = append(tip, sizeof tip, tl, lbuf);
             }
-            tl = append(tip, sizeof tip, tl, line);
-            tl = append(tip, sizeof tip, tl, "\n");
         }
     }
 
@@ -754,6 +794,11 @@ int main(int argc, char **argv)
             return 0;
         }
         snprintf(path, sizeof path, "%s/.config/owmbar/config", home);
+    }
+
+    if (ensure_config(path) != 0) {
+        emit_error("cannot create config directory or file");
+        return 0;
     }
 
     for (;;) {

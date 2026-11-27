@@ -22,9 +22,33 @@ Tooltip:
     Humidity: 84%
     Observed: 00:15
     Forecast:
-    Fri: 00: -1°C ❄️ 03: -1°C ❄️ 06: -2°C ❄️ 09: -3°C ❄️ 12: -2°C ❄️ 15: -2°C ❄️ 18: -2°C ❄️ 21: -2°C ❄️
-    Sat: 00: -2°C ☁️ 03: -3°C ☁️ 06: -4°C ☁️ 09: -4°C ☁️ 12: -3°C ☀️ 15: -6°C ☀️ 18: -7°C ☀️ 21: -7°C ☀️
-    Sun: 00: -9°C ☁️ 03: -8°C ☁️ 06: -8°C ☁️ 09: -6°C 🌤️ 12: -5°C 🌤️ 15: -7°C ☁️ 18: -8°C ☁️ 21: -9°C ☁️
+    Fri:
+      00: -1°C ❄️
+      03: -1°C ❄️
+      06: -2°C ❄️
+      09: -3°C ❄️
+      12: -2°C ❄️
+      15: -2°C ❄️
+      18: -2°C ❄️
+      21: -2°C ❄️
+    Sat:
+      00: -2°C ☁️
+      03: -3°C ☁️
+      06: -4°C ☁️
+      09: -4°C ☁️
+      12: -3°C ☀️
+      15: -6°C ☀️
+      18: -7°C ☀️
+      21: -7°C ☀️
+    Sun:
+      00: -9°C ☁️
+      03: -8°C ☁️
+      06: -8°C ☁️
+      09: -6°C 🌤️
+      12: -5°C 🌤️
+      15: -7°C ☁️
+      18: -8°C ☁️
+      21: -9°C ☁️
 
 The forecast covers the next 3 days; each day lists all 3-hour blocks with
 the temperature and icon.
@@ -32,7 +56,8 @@ the temperature and icon.
 ## Configuration
 
 Read from `~/.config/owmbar/config` (KEY=VALUE lines). The file contains an
-API key — keep its mode 0600.
+API key — keep its mode 0600. On first run the directory and a template
+config file (empty `api_key`, `location=ip`) are created automatically.
 
 | Key        | Default | Description |
 |------------|---------|-------------|
