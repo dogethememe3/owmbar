@@ -24,6 +24,9 @@
  *
  * Usage: owmbar [--units celsius|fahrenheit] [--time-format 24|12]
  *        [--lang CODE] [--interval SECONDS] [--config PATH]
+ *        [--lat LAT] [--lon LON] [--forecast-date-format FORMAT]
+ *        [--format FORMAT] [--plain] [--no-forecast] [--no-tooltip]
+ *        [--rain-chance auto|always] [--once] [-F] [-A] [-h]
  */
 #define _POSIX_C_SOURCE 200809
 #include <ctype.h>
