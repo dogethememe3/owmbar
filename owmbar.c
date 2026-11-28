@@ -775,6 +775,9 @@ static int json_parse_string(const char **p, const char *end, char **out)
                     goto fail;
                 cp = 0x10000 + ((cp - 0xD800) << 10) + (lo - 0xDC00);
                 s += 6;
+            } else if (cp >= 0xD800 && cp <= 0xDFFF) {
+                /* Unpaired surrogate: not valid UTF-8. */
+                goto fail;
             }
             break;
         default:
@@ -2246,6 +2249,17 @@ static void test_json_parse(void)
         buf[66 + i] = ']';
     buf[132] = 0;
     CHECK(json_parse(buf, 132, &v) != 0);
+
+    /* Unpaired surrogates are rejected. */
+    CHECK(json_parse("{\"a\":\"\\uDC00\"}", 14, &v) != 0);
+    /* Surrogate pairs decode to 4-byte UTF-8 (U+1F600). */
+    CHECK(json_parse("{\"a\":\"\\uD83D\\uDE00\"}", 20, &v) == 0);
+    if (v) {
+        const char *s = json_obj_str(v, "a");
+        CHECK(s != NULL && strcmp(s, "\xF0\x9F\x98\x80") == 0);
+        json_free(v);
+        v = NULL;
+    }
 }
 
 static void test_is_number(void)
