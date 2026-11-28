@@ -271,10 +271,11 @@ static int load_config(const char *path, struct config *cfg)
                 }
             }
             if (!seen) {
-                if ((size_t)n_warned_keys < sizeof warned_keys / sizeof warned_keys[0])
+                if ((size_t)n_warned_keys < sizeof warned_keys / sizeof warned_keys[0]) {
                     snprintf(warned_keys[n_warned_keys++],
                              sizeof warned_keys[0], "%s", p);
-                fprintf(stderr, "owmbar: unknown config key: %s\n", p);
+                    fprintf(stderr, "owmbar: unknown config key: %s\n", p);
+                }
             }
         }
     }
@@ -2318,6 +2319,61 @@ static void test_dechunk(void)
     CHECK(headers_chunked(resp3, strstr(resp3, "\r\n\r\n")) == 0);
 }
 
+static void test_warn_once_overflow(void)
+{
+    const char *path = "/tmp/owmbar-test-config-unknown";
+    FILE *f = fopen(path, "w");
+    if (!f) {
+        fprintf(stderr, "FAIL: cannot create %s\n", path);
+        return;
+    }
+    fputs("api_key=abc123\n", f);
+    for (int i = 0; i < 10; i++)
+        fprintf(f, "unknownkey%d=%d\n", i, i);
+    fclose(f);
+
+    const char *errpath = "/tmp/owmbar-test-stderr";
+    int errfd = open(errpath, O_WRONLY | O_CREAT | O_TRUNC, 0644);
+    if (errfd < 0) {
+        fprintf(stderr, "FAIL: cannot create %s\n", errpath);
+        return;
+    }
+    int old_err = dup2(errfd, 2);
+    if (old_err < 0) {
+        close(errfd);
+        return;
+    }
+
+    struct config cfg = {0};
+    CHECK(load_config(path, &cfg) == 0);
+    struct config cfg2 = {0};
+    CHECK(load_config(path, &cfg2) == 0);
+
+    close(old_err);
+    close(errfd);
+
+    /* Each unknown key warned at most once across the two loads, even though
+     * more than 8 keys overflow the warn-once table. */
+    FILE *ef = fopen(errpath, "r");
+    if (ef) {
+        char line[256];
+        int counts[10] = {0};
+        while (fgets(line, sizeof line, ef)) {
+            for (int i = 0; i < 10; i++) {
+                char pat[32];
+                snprintf(pat, sizeof pat, "unknownkey%d", i);
+                if (strstr(line, pat))
+                    counts[i]++;
+            }
+        }
+        fclose(ef);
+        for (int i = 0; i < 10; i++)
+            CHECK(counts[i] <= 1);
+    }
+    remove(errpath);
+    remove(path);
+}
+
 int main(void)
 {
     test_json_parse();
@@ -2326,6 +2382,7 @@ int main(void)
     test_pad_left();
     test_dechunk();
     test_bad_values();
+    test_warn_once_overflow();
     printf("ran %d tests, %d failures\n", n_tests, n_failures);
     return n_failures == 0 ? 0 : 1;
 }
