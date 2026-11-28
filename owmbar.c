@@ -1931,9 +1931,15 @@ static void do_fetch(const struct config *cfg, int fahrenheit, int use24,
     if (w.desc[0])
         w.desc[0] = (char)toupper((unsigned char)w.desc[0]);
 
-    if (w.ok_wind && w.wind > 0)
+    if (w.ok_wind && w.wind > 0) {
+        /* Clamp the direction to [0, 360) so the compass index is always
+         * in range (safe: the parser rejects non-finite numbers). */
+        double d = fmod(w.deg, 360.0);
+        if (d < 0)
+            d += 360.0;
         snprintf(w.wb, sizeof w.wb, w.ok_deg ? "%.1f %s from %s" : "%.1f %s",
-                 w.wind, wind_unit, compass[(int)((w.deg + 11.25) / 22.5) % 16]);
+                 w.wind, wind_unit, compass[(int)((d + 11.25) / 22.5) % 16]);
+    }
     if (w.ok_hum && w.humidity >= 0 && w.humidity <= 100)
         snprintf(w.hbuf, sizeof w.hbuf, "%d", (int)w.humidity);
     if (w.ok_pres && w.pressure > 0)
