@@ -1117,30 +1117,36 @@ static int resolve_ip_location(char *lat, size_t lat_sz, char *lon, size_t lon_s
     return rc;
 }
 
-/* Path of the location cache file next to config_path; 0 on success. */
-static int location_cache_path(const char *config_path, char *out, size_t outsz)
+/* Path of the location cache file in the XDG cache directory; 0 on success. */
+static int location_cache_path(char *out, size_t outsz)
 {
     char dir[PATH_MAX];
-    if (snprintf(dir, sizeof dir, "%s", config_path) >= (int)sizeof dir)
-        return -1; /* config path too long */
-    char *slash = strrchr(dir, '/');
-    if (!slash) {
-        /* No directory component: cache next to the working directory. */
-        return snprintf(out, outsz, "./last_location") < (int)outsz ? 0 : -1;
+    const char *cache_home = getenv("XDG_CACHE_HOME");
+    if (cache_home && cache_home[0]) {
+        if (snprintf(dir, sizeof dir, "%s/owmbar", cache_home) >= (int)sizeof dir)
+            return -1;
+    } else {
+        const char *home = getenv("HOME");
+        if (!home)
+            return -1;
+        if (snprintf(dir, sizeof dir, "%s/.cache/owmbar", home) >= (int)sizeof dir)
+            return -1;
     }
-    *slash = 0;
     return snprintf(out, outsz, "%s/last_location", dir) < (int)outsz ? 0 : -1;
 }
 
 /*
- * Cache the resolved location next to the config file so it can be used as a
- * fallback when the IP lookup is unavailable.
+ * Cache the resolved location in the XDG cache directory so it can be used as
+ * a fallback when the IP lookup is unavailable.
  */
-static void save_location_cache(const char *config_path, const char *lat,
-                                const char *lon)
+static void save_location_cache(const char *lat, const char *lon)
 {
     char file[PATH_MAX + 16];
-    if (location_cache_path(config_path, file, sizeof file) != 0)
+    if (location_cache_path(file, sizeof file) != 0)
+        return;
+    /* mkdir_parents creates every directory above the file (including the
+     * cache subdirectory), but not the file itself. */
+    if (mkdir_parents(file) != 0)
         return;
     FILE *f = fopen(file, "w");
     if (!f)
@@ -1150,11 +1156,10 @@ static void save_location_cache(const char *config_path, const char *lat,
 }
 
 /* Load the cached location. Returns 0 on success, -1 if none is cached. */
-static int load_location_cache(const char *config_path, char *lat, size_t lat_sz,
-                               char *lon, size_t lon_sz)
+static int load_location_cache(char *lat, size_t lat_sz, char *lon, size_t lon_sz)
 {
     char file[PATH_MAX + 16];
-    if (location_cache_path(config_path, file, sizeof file) != 0)
+    if (location_cache_path(file, sizeof file) != 0)
         return -1;
     FILE *f = fopen(file, "r");
     if (!f)
@@ -1590,15 +1595,15 @@ struct weather {
 
 /* Resolve the location (from IP or config) into lat/lon buffers.
  * Returns 0 on success, -1 if it could not be resolved. */
-static int resolve_location(const struct config *cfg, const char *config_path,
-                            char *lat, size_t lat_sz, char *lon, size_t lon_sz)
+static int resolve_location(const struct config *cfg, char *lat, size_t lat_sz,
+                            char *lon, size_t lon_sz)
 {
     if (cfg->location_ip) {
         if (resolve_ip_location(lat, lat_sz, lon, lon_sz) != 0) {
-            if (load_location_cache(config_path, lat, lat_sz, lon, lon_sz) != 0)
+            if (load_location_cache(lat, lat_sz, lon, lon_sz) != 0)
                 return -1;
         } else {
-            save_location_cache(config_path, lat, lon);
+            save_location_cache(lat, lon);
         }
     } else {
         snprintf(lat, lat_sz, "%s", cfg->lat);
@@ -1878,11 +1883,10 @@ static void render_text(const struct config *cfg, int use24, const struct weathe
 }
 
 /* Fetch from the API and print one line of JSON (success or error). */
-static void do_fetch(const struct config *cfg, int fahrenheit, int use24,
-                     const char *config_path)
+static void do_fetch(const struct config *cfg, int fahrenheit, int use24)
 {
     char lat[32], lon[32];
-    if (resolve_location(cfg, config_path, lat, sizeof lat, lon, sizeof lon) != 0) {
+    if (resolve_location(cfg, lat, sizeof lat, lon, sizeof lon) != 0) {
         emit_error(cfg->plain, "cannot resolve location from IP and no cached location");
         return;
     }
@@ -2248,7 +2252,7 @@ int main(int argc, char **argv)
                 snprintf(cfg.forecast_date_format, sizeof cfg.forecast_date_format, "%s", forecast_date_format);
             if (format[0])
                 snprintf(cfg.format, sizeof cfg.format, "%s", format);
-            do_fetch(&cfg, eff_fahrenheit, eff_use24, path);
+            do_fetch(&cfg, eff_fahrenheit, eff_use24);
         }
         if (once)
             break;

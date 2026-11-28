@@ -202,8 +202,9 @@ Empty (default) renders the standard temperature/feels-like display.
 .PP
 The configuration file defaults to \fB~/.config/owmbar/config\fB; set
 \fBXDG_CONFIG_HOME\fB to use a different directory. With \fBlocation=ip\fB,
-the resolved location is cached in \fB~/.config/owmbar/last_location\fB and
-used as a fallback when the IP lookup is unavailable.
+the resolved location is cached in \fB~/.cache/owmbar/last_location\fB (the XDG
+cache directory, overridable via \fBXDG_CACHE_HOME\fB) and used as a fallback
+when the IP lookup is unavailable.
 .PP
 The file contains an API key; keep its mode \fB0600\fB. If the file does not
 exist, it is created on first run with a template (empty \fBapi_key\fB and
@@ -211,9 +212,10 @@ exist, it is created on first run with a template (empty \fBapi_key\fB and
 .SH FILES
 .B ~/.config/owmbar/config
 Configuration file (created on first run if missing).
-.B ~/.config/owmbar/last_location
+.B ~/.cache/owmbar/last_location
 Cached location (\fBlat\fB,\fBlon\fB) used as a fallback when the IP lookup
-is unavailable. Created automatically with \fBlocation=ip\fB.
+is unavailable. Created automatically with \fBlocation=ip\fB. Lives in the XDG
+cache directory (overridable via \fBXDG_CACHE_HOME\fB).
 .B /usr/local/bin/owmbar
 Binary, installed by \fBmake install\fB (\fBPREFIX\fR defaults to
 \fB/usr/local\fB).

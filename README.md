@@ -40,8 +40,8 @@ config file (empty `api_key`, `location=ip`) are created automatically.
 
 The config file defaults to `~/.config/owmbar/config`; set `XDG_CONFIG_HOME`
 to use a different directory. With `location=ip`, the resolved location is
-cached in `~/.config/owmbar/last_location` and used as a fallback when the IP
-lookup is unavailable.
+cached in `~/.cache/owmbar/last_location` (the XDG cache directory, overridable
+via `XDG_CACHE_HOME`) and used as a fallback when the IP lookup is unavailable.
 
 Example:
 
