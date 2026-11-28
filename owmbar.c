@@ -23,7 +23,7 @@
  * Dependencies: libc + OpenSSL only.
  *
  * Usage: owmbar [--units celsius|fahrenheit] [--time-format 24|12]
- *        [--interval SECONDS] [--config PATH]
+ *        [--lang CODE] [--interval SECONDS] [--config PATH]
  */
 #define _POSIX_C_SOURCE 200809
 #include <ctype.h>
@@ -91,9 +91,10 @@ static void usage(void)
 {
     fprintf(stderr,
             "usage: owmbar [-F] [-A] [--units celsius|fahrenheit] "
-            "[--time-format 24|12] [--config PATH] [-h]\n"
+            "[--time-format 24|12] [--lang CODE] [--config PATH] [-h]\n"
             "  --units celsius|fahrenheit     temperature units (default: celsius)\n"
             "  --time-format 24|12            24-hour (default) or 12-hour time\n"
+            "  --lang CODE                    API language code (e.g. de, fr); defaults to system locale\n"
             "  --interval SECONDS             refresh interval in seconds (default: 3600)\n"
             "  --config PATH                  config file (default: ~/.config/owmbar/config)\n"
             "  --lat LAT                      latitude (requires --lon; overrides config)\n"
@@ -1569,6 +1570,7 @@ int main(int argc, char **argv)
     char forecast_date_format[64] = "";
     char cli_lat[32] = "";
     char cli_lon[32] = "";
+    char cli_lang[8] = "";
     const char *config_path = NULL;
     /* Output is piped to waybar; flush each JSON line immediately even when
      * stdout is not a terminal. */
@@ -1602,6 +1604,11 @@ int main(int argc, char **argv)
                 fprintf(stderr, "owmbar: --time-format must be 12 or 24\n");
                 return 1;
             }
+        } else if (!strcmp(argv[i], "--lang")) {
+            if (i + 1 >= argc)
+                return 1;
+            snprintf(cli_lang, sizeof cli_lang, "%s", argv[i + 1]);
+            i++;
         } else if (!strcmp(argv[i], "--config")) {
             if (i + 1 >= argc)
                 return 1;
@@ -1691,6 +1698,10 @@ int main(int argc, char **argv)
                 snprintf(cfg.lon, sizeof cfg.lon, "%s", cli_lon);
                 cfg.have_lat = cfg.have_lon = 1;
                 cfg.location_ip = 0; /* CLI coordinates override IP resolution */
+            }
+            if (cli_lang[0]) {
+                snprintf(cfg.lang, sizeof cfg.lang, "%s", cli_lang);
+                cfg.have_lang = 1; /* CLI language overrides the config file */
             }
         }
         if (!reason && !cfg.location_ip) {

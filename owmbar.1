@@ -5,6 +5,7 @@ owmbar \- weather display for waybar
 .B owmbar
 [\fB\-\-units\fR celsius|fahrenheit]
 [\fB\-\-time-format\fR 24|12]
+[\fB\-\-lang\fR CODE]
 [\fB\-\-interval\fR SECONDS]
 [\fB\-\-forecast-date-format\fR FORMAT]
 [\fB\-\-config\fR PATH]
@@ -67,6 +68,11 @@ Temperature units. Default: \fBcelsius\fR (metric API).
 .B \-\-time-format 24 | 12
 24-hour (default) or 12-hour (AM/PM) time in the tooltip.
 Default: \fB24\fR.
+.TP
+.B \-\-lang CODE
+Language code for the API descriptions (e.g. \fBde\fB, \fBfr\fB). Overrides the
+\fBlang\fB key in the config file; defaults to the system locale (\fBLC_ALL\fB or
+\fBLANG\fB). Unsupported codes fall back to English.
 .TP
 .B \-\-interval SECONDS
 Refresh interval in seconds. Default: \fB3600\fR.
