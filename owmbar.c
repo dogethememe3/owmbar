@@ -1185,7 +1185,8 @@ struct forecast_block {
     double pop; /* probability of precipitation (0-1) */
     double pod; /* precipitation amount (mm) */
     double gust; /* wind gust speed */
-    int ok_gust;
+    double dew; /* dew point temperature */
+    int ok_gust, ok_dew;
     char icon[16];
 };
 
@@ -1284,6 +1285,8 @@ static int fetch_forecast(const char *host, const char *port, const char *path,
                 json_obj_num(el, "pod", &blk->pod);
                 blk->gust = 0;
                 blk->ok_gust = json_obj_num(json_obj_get(el, "wind"), "gust", &blk->gust) == 0;
+                blk->dew = 0;
+                blk->ok_dew = json_obj_num(json_obj_get(el, "main"), "dew_point", &blk->dew) == 0;
                 snprintf(blk->icon, sizeof blk->icon, "%s", icon ? icon : "");
                 all[i].nblocks++;
             }
@@ -1735,7 +1738,7 @@ static void build_tooltip(const struct config *cfg, int fahrenheit, int use24,
             for (int b = 0; b < nrows; b++) {
                 if (b < days[d].nblocks) {
                     const struct forecast_block *blk = &days[d].blocks[b];
-                    char rain[8] = "", precip[16] = "", gust[16] = "";
+                    char rain[8] = "", precip[16] = "", gust[16] = "", dew[16] = "";
                     if (blk->pop > 0 || cfg->rain_chance_always)
                         snprintf(rain, sizeof rain, " %d%%",
                                  (int)(blk->pop * 100.0 + 0.5));
@@ -1748,9 +1751,11 @@ static void build_tooltip(const struct config *cfg, int fahrenheit, int use24,
                     }
                     if (blk->ok_gust)
                         snprintf(gust, sizeof gust, " %.1f %s", blk->gust, w->wind_unit);
-                    snprintf(cell[d][b], sizeof cell[d][b], "%4d%s %s%s%s%s",
+                    if (blk->ok_dew)
+                        snprintf(dew, sizeof dew, " %d%s", round_double(blk->dew), w->unit);
+                    snprintf(cell[d][b], sizeof cell[d][b], "%4d%s %s%s%s%s%s",
                              round_double(blk->temp), w->unit,
-                             owm_lookup(blk->icon)->icon, rain, precip, gust);
+                             owm_lookup(blk->icon)->icon, rain, precip, gust, dew);
                 } else
                     cell[d][b][0] = 0;
                 if ((int)utf8_charlen(cell[d][b]) > colw[d])
