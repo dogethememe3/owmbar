@@ -16,12 +16,15 @@ BINDIR  = $(DESTDIR)$(PREFIX)/bin
 MANDIR  = $(DESTDIR)$(PREFIX)/share/man
 MAN1DIR = $(MANDIR)/man1
 
-.PHONY: all install uninstall clean
+.PHONY: all install uninstall clean check
 
 all: owmbar
 
 owmbar: owmbar.c
 	$(CC) $(CFLAGS) $(HARDEN_CFLAGS) -o $@ $< $(LDFLAGS) $(HARDEN_LDFLAGS) $(LDLIBS)
+
+check:
+	$(CC) $(CFLAGS) $(HARDEN_CFLAGS) -DOWMBAR_TEST -Wno-unused-function -Wno-unused-variable -o owmbar-test owmbar.c $(LDFLAGS) $(HARDEN_LDFLAGS) $(LDLIBS) && ./owmbar-test
 
 install: owmbar owmbar.1
 	install -d $(BINDIR)
@@ -34,4 +37,4 @@ uninstall:
 	rm -f $(MAN1DIR)/owmbar.1
 
 clean:
-	rm -f owmbar
+	rm -f owmbar owmbar-test

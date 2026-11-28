@@ -1762,6 +1762,7 @@ static void do_fetch(const struct config *cfg, int fahrenheit, int use24,
     free(body);
 }
 
+#ifndef OWMBAR_TEST
 int main(int argc, char **argv)
 {
     /* -1 = not set on the command line (fall back to the config file) */
@@ -1961,3 +1962,90 @@ int main(int argc, char **argv)
         sleep_seconds(eff_interval);
     }
 }
+#endif
+
+#ifdef OWMBAR_TEST
+/* --- tests (make check) ------------------------------------------------- */
+
+static int n_tests = 0;
+static int n_failures = 0;
+
+#define CHECK(cond) do { \
+    n_tests++; \
+    if (!(cond)) { \
+        n_failures++; \
+        fprintf(stderr, "FAIL %s:%d: %s\n", __FILE__, __LINE__, #cond); \
+    } \
+} while (0)
+
+static void test_json_parse(void)
+{
+    struct json_value *v = NULL;
+
+    CHECK(json_parse("{\"a\":1}", 7, &v) == 0);
+    if (v) {
+        double d = 0;
+        CHECK(v->type == JSON_OBJECT);
+        CHECK(json_obj_num(v, "a", &d) == 0 && d == 1.0);
+        json_free(v);
+        v = NULL;
+    }
+
+    CHECK(json_parse("not json", 8, &v) != 0);
+    CHECK(json_parse("{\"a\":}", 7, &v) != 0);
+    CHECK(json_parse("", 0, &v) != 0);
+}
+
+static void test_is_number(void)
+{
+    CHECK(is_number("3.5") == 1);
+    CHECK(is_number("-5") == 1);
+    CHECK(is_number("abc") == 0);
+    CHECK(is_number("") == 0);
+    CHECK(is_number("1e400") == 0);
+}
+
+static void test_load_config(void)
+{
+    const char *path = "/tmp/owmbar-test-config";
+    FILE *f = fopen(path, "w");
+    if (!f) {
+        fprintf(stderr, "FAIL: cannot create %s\n", path);
+        return;
+    }
+    fputs("api_key=abc123\nunits=fahrenheit\ninterval=300\nlocation=manual\n"
+          "lat=40.7128\nlon=-74.0060\n", f);
+    fclose(f);
+
+    struct config cfg = {0};
+    CHECK(load_config(path, &cfg) == 0);
+    CHECK(cfg.have_key == 1);
+    CHECK(cfg.fahrenheit == 1);
+    CHECK(cfg.interval == 300.0);
+    CHECK(cfg.location_ip == 0);
+    CHECK(is_number(cfg.lat) && is_number(cfg.lon));
+
+    remove(path);
+}
+
+static void test_pad_left(void)
+{
+    char buf[16];
+    pad_left(buf, sizeof buf, "ab", 5);
+    CHECK(strcmp(buf, "ab   ") == 0);
+    pad_left(buf, sizeof buf, "hello", 3);
+    CHECK(strcmp(buf, "hello") == 0);
+    pad_left(buf, 4, "hello", 3);
+    CHECK(strcmp(buf, "hel") == 0);
+}
+
+int main(void)
+{
+    test_json_parse();
+    test_is_number();
+    test_load_config();
+    test_pad_left();
+    printf("ran %d tests, %d failures\n", n_tests, n_failures);
+    return n_failures == 0 ? 0 : 1;
+}
+#endif
