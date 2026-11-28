@@ -17,8 +17,8 @@ owmbar \- weather display for waybar
 [\fB\-\-c\fR | \fB\-\-config\fR PATH]
 [\fB\-\-lat\fR LAT]
 [\fB\-\-lon\fR LON]
-[\fB\-\-F\]
-[\fB\-\-A\]
+[\fB\-\-F\fR | \fB\-\-fahrenheit\fR]
+[\fB\-\-A\fR | \fB\-\-ampm\fR]
 [\fB\-\-h\fR | \fB\-\-help\fR]
 .SH DESCRIPTION
 .B owmbar
@@ -126,10 +126,10 @@ location (no IP resolution).
 Longitude (requires \fB\-\-lat\fB). Overrides the config file and forces manual
 location (no IP resolution).
 .TP
-.B \-\-F
+.B \-\-F, \-\-fahrenheit
 Shortcut for \fB\-\-units fahrenheit\fR.
 .TP
-.B \-\-A
+.B \-\-A, \-\-ampm
 Shortcut for \fB\-\-time-format 12\fR.
 .TP
 .B \-\-h , \-\-help
