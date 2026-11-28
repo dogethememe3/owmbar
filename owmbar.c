@@ -1696,44 +1696,54 @@ static void do_fetch(const struct config *cfg, int fahrenheit, int use24,
             fmt_time(&stm, use24, setbuf, sizeof setbuf);
         }
         int x = 0;
+        /* Append to text at position x; on truncation clamp x to the last
+         * writable position and break out of the switch below. */
+#define FMT_APPEND(fmt, ...) do { \
+            int n = snprintf(text + x, sizeof text - x, fmt, ##__VA_ARGS__); \
+            if (n < 0 || (size_t)n >= sizeof text - (size_t)x) { \
+                x = (int)sizeof text - 1; \
+                break; \
+            } \
+            x += n; \
+        } while (0)
         for (const char *p = cfg->format; *p && x < (int)sizeof text - 1; p++) {
             if (*p == '%' && p[1]) {
                 switch (p[1]) {
                 case 'c':
-                    x += snprintf(text + x, sizeof text - x, "%s", owm_lookup(icon)->icon);
+                    FMT_APPEND("%s", owm_lookup(icon)->icon);
                     break;
                 case 'C':
-                    x += snprintf(text + x, sizeof text - x, "%s", desc[0] ? desc : "");
+                    FMT_APPEND("%s", desc[0] ? desc : "");
                     break;
                 case 't':
-                    x += snprintf(text + x, sizeof text - x, "%d%s", t, unit);
+                    FMT_APPEND("%d%s", t, unit);
                     break;
                 case 'f':
-                    x += snprintf(text + x, sizeof text - x, "%s", feelbuf);
+                    FMT_APPEND("%s", feelbuf);
                     break;
                 case 'h':
                     if (ok_hum && humidity >= 0 && humidity <= 100)
-                        x += snprintf(text + x, sizeof text - x, "%d%%", (int)humidity);
+                        FMT_APPEND("%d%%", (int)humidity);
                     break;
                 case 'w':
                     if (ok_wind && wind > 0)
-                        x += snprintf(text + x, sizeof text - x, "%s", wb);
+                        FMT_APPEND("%s", wb);
                     break;
                 case 'P':
                     if (ok_pres && pressure > 0)
-                        x += snprintf(text + x, sizeof text - x, "%d hPa", (int)pressure);
+                        FMT_APPEND("%d hPa", (int)pressure);
                     break;
                 case 'l':
-                    x += snprintf(text + x, sizeof text - x, "%s", name[0] ? name : "");
+                    FMT_APPEND("%s", name[0] ? name : "");
                     break;
                 case 'S':
-                    x += snprintf(text + x, sizeof text - x, "%s", sunbuf);
+                    FMT_APPEND("%s", sunbuf);
                     break;
                 case 's':
-                    x += snprintf(text + x, sizeof text - x, "%s", setbuf);
+                    FMT_APPEND("%s", setbuf);
                     break;
                 default:
-                    x += snprintf(text + x, sizeof text - x, "%%%c", p[1]);
+                    FMT_APPEND("%%%c", p[1]);
                     break;
                 }
                 p++;
@@ -1741,6 +1751,7 @@ static void do_fetch(const struct config *cfg, int fahrenheit, int use24,
                 text[x++] = *p;
             }
         }
+#undef FMT_APPEND
         text[x] = 0;
     } else {
         snprintf(text, sizeof text, "%d%s/%d%s", t, unit, f, unit);
@@ -1843,6 +1854,10 @@ int main(int argc, char **argv)
             if (i + 1 >= argc)
                 return 1;
             snprintf(format, sizeof format, "%s", argv[i + 1]);
+            if (strlen(format) == sizeof format - 1) {
+                fprintf(stderr, "owmbar: --format too long\n");
+                return 1;
+            }
             i++;
         } else if (!strcmp(argv[i], "--rain-chance")) {
             if (i + 1 >= argc)
