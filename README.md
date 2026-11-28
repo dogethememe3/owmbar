@@ -6,10 +6,10 @@ Weather display for [Waybar](https://github.com/Alexays/Waybar), backed by
 owmbar shows the current weather in a Waybar custom-script module: icon and
 temperature (and feels-like) in the bar, with a tooltip carrying the details (wind,
 humidity, pressure, visibility, sunrise, sunset, last update time) plus a
-4-day forecast. It loops on its own, refreshing the data every hour
+5-day forecast. It loops on its own, refreshing the data every hour
 (configurable via `--interval`).
 
-The forecast covers the next 4 days; each day lists all 3-hour blocks with
+The forecast covers the next 5 days; each day lists all 3-hour blocks with
 the temperature and icon (and rain chance when non-zero). Each day starts from the first block after
 midnight (the API grid is aligned to UTC, so the first block is not always
 00:00 in your local timezone). Times follow the `--time-format` option
@@ -51,7 +51,7 @@ Example:
 
 ## Usage
 
-    owmbar [--units celsius|fahrenheit] [--time-format 24|12] [--lang CODE] [--rain-chance auto|always] [--no-forecast] [--no-tooltip] [--format FORMAT] [--plain] [--interval SECONDS] [--lat LAT] [--lon LON] [-c, --config PATH] [-F] [-A] [-h]
+    owmbar [--units celsius|fahrenheit] [--time-format 24|12] [--lang CODE] [--rain-chance auto|always] [--no-forecast] [--no-tooltip] [--forecast-date-format FORMAT] [--format FORMAT] [--plain] [--interval SECONDS] [--lat LAT] [--lon LON] [-c, --config PATH] [--once] [-F] [-A] [-h]
 
 Intended use is as a Waybar custom module:
 
