@@ -121,7 +121,13 @@ Longitude (required for \fBlocation=manual\fB).
 .TP
 .B time-format
 \fB24\fB (default) or \fB12\fB. 24-hour or 12-hour (AM/PM) time in the
-tooltip.
+tooltip. The AM/PM marker follows the system locale in 12-hour mode.
+.TP
+.B lang
+Language code for the API descriptions (e.g. \fBde\fB, \fBfr\fB). Defaults to
+the system locale (\fBLC_ALL\fB or \fBLANG\fB); unsupported codes fall back to
+English. The CSS class is derived from the icon code and does not change with
+the language.
 .TP
 .B interval
 Refresh interval in seconds. Default: \fB3600\fB. Must be positive.

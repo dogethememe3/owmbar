@@ -30,6 +30,7 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <limits.h>
+#include <locale.h>
 #include <netdb.h>
 #include <poll.h>
 #include <pthread.h>
@@ -114,6 +115,8 @@ struct config {
     int location_ip; /* 1 = resolve from IP (default), 0 = use lat/lon */
     int fahrenheit;  /* 1 = fahrenheit, 0 = celsius (default) */
     int use24;       /* 1 = 24h (default), 0 = 12h */
+    char lang[8];    /* API language code (from config) */
+    int have_lang;   /* 1 = lang set in config file */
     double interval; /* refresh interval in seconds (default 3600) */
     char forecast_date_format[64]; /* strftime format of the forecast day header */
     int forecast_days; /* days shown in the forecast table (default 0 = all) */
@@ -178,6 +181,9 @@ static int load_config(const char *path, struct config *cfg)
             else if (strcmp(val, "24") == 0)
                 cfg->use24 = 1;
             /* other values ignored */
+        } else if (strcmp(p, "lang") == 0) {
+            snprintf(cfg->lang, sizeof cfg->lang, "%s", val);
+            cfg->have_lang = 1;
         } else if (strcmp(p, "interval") == 0) {
             double v = atof(val);
             if (v > 0)
@@ -230,6 +236,7 @@ static int ensure_config(const char *path)
         "# lon=\n"
         "# units=celsius|fahrenheit\n"
         "# time-format=24|12\n"
+        "# lang=<code>  # language for API descriptions (default: system locale)\n"
         "# interval=3600\n"
         "# forecast-days=1-5\n";
     if (write(fd, tmpl, sizeof tmpl - 1) < 0) {
@@ -1137,7 +1144,8 @@ static void css_class_from(const char *desc, char *out, size_t n)
         out[--o] = 0;
 }
 
-/* "14:35" (24h) or "2:35 PM" (12h) from a local time */
+/* "14:35" (24h) or "2:35 PM" (12h) from a local time; the AM/PM marker is
+ * taken from the current LC_TIME locale so it follows the system language */
 static void fmt_time(const struct tm *tm, int use24, char *out, size_t n)
 {
     if (use24)
@@ -1146,8 +1154,10 @@ static void fmt_time(const struct tm *tm, int use24, char *out, size_t n)
         int h = tm->tm_hour % 12;
         if (h == 0)
             h = 12;
+        char ampm[16];
+        strftime(ampm, sizeof ampm, "%p", tm);
         snprintf(out, n, "%d:%02d %s", h, tm->tm_min,
-                 tm->tm_hour >= 12 ? "PM" : "AM");
+                 ampm[0] ? ampm : (tm->tm_hour >= 12 ? "PM" : "AM"));
     }
 }
 
@@ -1236,13 +1246,37 @@ static int resolve_host(const char *host, const char *port, struct addrinfo **re
     return -1; /* timed out */
 }
 
+/* Language code to pass to the API: from the config file if set, otherwise
+ * derived from the system locale (LC_ALL or LANG); empty means English. */
+static void resolve_lang(const struct config *cfg, char *out, size_t outsz)
+{
+    const char *locale = NULL;
+    if (cfg->have_lang) {
+        snprintf(out, outsz, "%s", cfg->lang);
+        return;
+    }
+    locale = getenv("LC_ALL");
+    if (!locale || !locale[0])
+        locale = getenv("LANG");
+    if (!locale || !locale[0]) {
+        out[0] = 0;
+        return;
+    }
+    size_t i = 0;
+    for (const char *p = locale; *p && *p != '_' && *p != '.' && i + 1 < outsz; p++)
+        out[i++] = (char)tolower((unsigned char)*p);
+    out[i] = 0;
+}
+
 /* Build an API query path for the given location and units. */
 static void build_query(const char *path, const char *lat, const char *lon,
-                        const char *api_key, int fahrenheit, char *out,
-                        size_t outsz)
+                        const char *api_key, int fahrenheit, const char *lang,
+                        char *out, size_t outsz)
 {
     snprintf(out, outsz, "/%s?lat=%s&lon=%s&appid=%s&units=%s",
              path, lat, lon, api_key, fahrenheit ? "imperial" : "metric");
+    if (lang[0])
+        snprintf(out + strlen(out), outsz - strlen(out), "&lang=%s", lang);
 }
 
 /* Fetch from the API and print one line of JSON (success or error). */
@@ -1264,8 +1298,11 @@ static void do_fetch(const struct config *cfg, int fahrenheit, int use24,
         snprintf(lon, sizeof lon, "%s", cfg->lon);
     }
 
+    char lang[8];
+    resolve_lang(cfg, lang, sizeof lang);
+
     char query[512];
-    build_query("/data/2.5/weather", lat, lon, cfg->api_key, fahrenheit,
+    build_query("/data/2.5/weather", lat, lon, cfg->api_key, fahrenheit, lang,
                 query, sizeof query);
 
     char *body = NULL;
@@ -1358,7 +1395,7 @@ static void do_fetch(const struct config *cfg, int fahrenheit, int use24,
     time_t ts = (dt > 0) ? (time_t)dt : time(NULL);
     if (!localtime_r(&ts, &tmt))
         tmt = (struct tm){0};
-    char tbuf[16];
+    char tbuf[32];
     fmt_time(&tmt, use24, tbuf, sizeof tbuf);
 
     int t = round_double(temp);
@@ -1438,7 +1475,7 @@ static void do_fetch(const struct config *cfg, int fahrenheit, int use24,
     tl = append(tip, sizeof tip, tl, tbuf);
 
     char fquery[512];
-    build_query("/data/2.5/forecast", lat, lon, cfg->api_key, fahrenheit,
+    build_query("/data/2.5/forecast", lat, lon, cfg->api_key, fahrenheit, lang,
                 fquery, sizeof fquery);
     struct day_forecast days[5];
     int ndays = fetch_forecast(HOST, PORT, fquery, days);
@@ -1448,14 +1485,14 @@ static void do_fetch(const struct config *cfg, int fahrenheit, int use24,
         /* Horizontal table: one column per day, one row per 3-hour step. */
         char header[5][64];
         char cell[5][8][32];
-        char label[8][24];
+        char label[8][36];
         int colw[5];
         int nrows = days[0].nblocks;
         if (nrows > 8)
             nrows = 8;
         int lblw = 0;
         for (int b = 0; b < nrows; b++) {
-            char ftbuf[16];
+            char ftbuf[32];
             fmt_time(&days[0].blocks[b].tmt, use24, ftbuf, sizeof ftbuf);
             snprintf(label[b], sizeof label[b], "%s: ", ftbuf);
             if ((int)utf8_charlen(label[b]) > lblw)
@@ -1552,6 +1589,8 @@ int main(int argc, char **argv)
     /* Output is piped to waybar; flush each JSON line immediately even when
      * stdout is not a terminal. */
     setvbuf(stdout, NULL, _IONBF, 0);
+    /* Follow the system locale for time formatting (AM/PM markers in 12h mode). */
+    setlocale(LC_TIME, "");
     for (int i = 1; i < argc; i++) {
         if (!strcmp(argv[i], "--units")) {
             if (i + 1 >= argc)

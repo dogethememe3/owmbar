@@ -28,7 +28,8 @@ config file (empty `api_key`, `location=ip`) are created automatically.
 | `lat`        | —         | Latitude, required for `location=manual` |
 | `lon`        | —         | Longitude, required for `location=manual` |
 | `units`      | `celsius` | `celsius` or `fahrenheit` temperature units |
-| `time-format`| `24`      | `24` or `12` hour time in the tooltip |
+| `time-format`| `24`      | `24` or `12` hour time in the tooltip (AM/PM markers follow the system locale) |
+| `lang`       | system locale | Language for API descriptions (e.g. `de`, `fr`); defaults to the system locale (`LC_ALL`/`LANG`) |
 | `interval`   | `3600`    | Refresh interval in seconds |
 | `forecast-date-format` | `%a %d/%m` | Format of the forecast day header (strftime) |
 | `forecast-days`  | `5`       | Number of days shown in the tooltip forecast table (1–5); default shows all available days |
