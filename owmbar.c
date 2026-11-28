@@ -41,6 +41,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
 #include <sys/socket.h>
 #include <sys/stat.h>
 #include <sys/time.h>
@@ -408,6 +409,76 @@ static int tls_connect(const char *host, const char *port,
     return 0;
 }
 
+/* Return the value of a hex digit, or -1 if not a hex digit. */
+static int hexval(int c)
+{
+    if (c >= '0' && c <= '9')
+        return c - '0';
+    if (c >= 'a' && c <= 'f')
+        return c - 'a' + 10;
+    if (c >= 'A' && c <= 'F')
+        return c - 'A' + 10;
+    return -1;
+}
+
+/* Decode a "Transfer-Encoding: chunked" body in place; returns the new
+ * length, or -1 on malformed framing. */
+static size_t dechunk(char *buf, size_t len)
+{
+    size_t src = 0, dst = 0;
+    for (;;) {
+        /* Chunk size: up to 8 hex digits followed by CRLF. */
+        unsigned long size = 0;
+        size_t n = 0;
+        while (n < 8 && src + n < len) {
+            int h = hexval(buf[src + n]);
+            if (h < 0)
+                break;
+            size = size * 16 + (unsigned long)h;
+            n++;
+        }
+        if (n == 0 || src + n + 1 >= len || buf[src + n] != '\r' ||
+            buf[src + n + 1] != '\n')
+            return -1;
+        src += n + 2;
+        if (size > len - src)
+            return -1;
+        memcpy(buf + dst, buf + src, size);
+        dst += size;
+        src += size;
+        if (src + 1 >= len || buf[src] != '\r' || buf[src + 1] != '\n')
+            return -1;
+        src += 2;
+        if (size == 0)
+            break;
+    }
+    buf[dst] = 0;
+    return dst;
+}
+
+/* Return 1 if the header section of resp (resp..sep) declares
+ * "Transfer-Encoding: chunked". */
+static int headers_chunked(const char *resp, const char *sep)
+{
+    const char *p = resp;
+    while (p < sep) {
+        /* +2 so the CRLF terminating the last header line (at sep) is found */
+        const char *eol = memchr(p, '\r', (size_t)(sep - p) + 2);
+        if (!eol)
+            break;
+        size_t len = (size_t)(eol - p);
+        if (len > 18 && strncasecmp(p, "transfer-encoding:", 18) == 0) {
+            const char *v = p + 18;
+            while (v < eol && (*v == ' ' || *v == '\t'))
+                v++;
+            if ((size_t)(eol - v) == 7 && strncasecmp(v, "chunked", 7) == 0)
+                return 1;
+        }
+        p = eol + 2;
+    }
+    return 0;
+}
+
 /*
  * Perform a GET over TLS, returning the response body (NUL-terminated,
  * malloc'd) in *body. Returns 0 on HTTP 200, -1 on connection failure,
@@ -469,12 +540,19 @@ static int fetch_json(const char *host, const char *port, const char *path,
         if (code == 200) {
             const char *b = strstr(resp, "\r\n\r\n");
             if (b) {
+                int chunked = headers_chunked(resp, b);
                 *body = strdup(b + 4);
                 if (!*body) {
                     free(resp);
                     return -1;
                 }
                 free(resp);
+                if (chunked && dechunk(*body, strlen(*body)) == (size_t)-1) {
+                    /* The server declared chunked encoding but the body is
+                     * not valid chunk framing. */
+                    free(*body);
+                    return -1;
+                }
                 return 0;
             }
         } else if (status) {
@@ -2118,12 +2196,41 @@ static void test_pad_left(void)
     CHECK(strcmp(buf, "hel") == 0);
 }
 
+static void test_dechunk(void)
+{
+    char buf[64];
+    const char *ok = "5\r\nHello\r\n6\r\nWorld!\r\n0\r\n\r\n";
+    memcpy(buf, ok, strlen(ok));
+    CHECK(dechunk(buf, strlen(ok)) == 11);
+    CHECK(strcmp(buf, "HelloWorld!") == 0);
+
+    /* Malformed framing is rejected. */
+    const char *bad1 = "5\r\nHello\r\n6\r\nWorld!\r\n0\r\n";
+    memcpy(buf, bad1, strlen(bad1));
+    CHECK(dechunk(buf, strlen(bad1)) == (size_t)-1);
+    const char *bad2 = "x\r\nHello\r\n0\r\n\r\n";
+    memcpy(buf, bad2, strlen(bad2));
+    CHECK(dechunk(buf, strlen(bad2)) == (size_t)-1);
+    const char *bad3 = "5\r\nHello";
+    memcpy(buf, bad3, strlen(bad3));
+    CHECK(dechunk(buf, strlen(bad3)) == (size_t)-1);
+
+    /* Chunked header detection is case-insensitive and line-anchored. */
+    const char *resp = "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n";
+    CHECK(headers_chunked(resp, strstr(resp, "\r\n\r\n")) == 1);
+    const char *resp2 = "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n\r\n";
+    CHECK(headers_chunked(resp2, strstr(resp2, "\r\n\r\n")) == 0);
+    const char *resp3 = "HTTP/1.1 200 OK\r\nX-Transfer-Encoding: chunked\r\n\r\n";
+    CHECK(headers_chunked(resp3, strstr(resp3, "\r\n\r\n")) == 0);
+}
+
 int main(void)
 {
     test_json_parse();
     test_is_number();
     test_load_config();
     test_pad_left();
+    test_dechunk();
     printf("ran %d tests, %d failures\n", n_tests, n_failures);
     return n_failures == 0 ? 0 : 1;
 }
