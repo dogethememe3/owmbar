@@ -118,6 +118,7 @@ static void usage(void)
             "  --no-tooltip                 do not show the tooltip\n"
             "  --rain-chance auto|always      always show rain chance in the forecast table\n"
             "  --once                         fetch once and exit\n"
+            "  --no-errors                    do not print any error output\n"
             "  -F                             fahrenheit\n"
             "  -A                             12-hour (AM/PM) time\n"
             "  -h, --help                     show this help\n");
@@ -160,6 +161,9 @@ static int n_warned_keys = 0;
 /* Invalid config values already warned about. */
 static char warned_bad[8][128];
 static int n_warned_bad = 0;
+
+/* --no-errors: suppress all error output. */
+static int no_errors = 0;
 
 /* Warn once per invalid config value (config is reloaded every refresh
  * cycle); suppress when the table is full. */
@@ -1424,6 +1428,8 @@ static void fmt_hour(const struct tm *tm, int use24, char *out, size_t n)
  */
 static void emit_error(int plain, const char *reason)
 {
+    if (no_errors)
+        return;
     if (plain) {
         fprintf(stderr, "owmbar: %s\n", reason);
         return;
@@ -2119,6 +2125,8 @@ int main(int argc, char **argv)
             i++;
         } else if (!strcmp(argv[i], "--once")) {
             once = 1;
+        } else if (!strcmp(argv[i], "--no-errors")) {
+            no_errors = 1;
         } else if (!strcmp(argv[i], "-F") || !strcmp(argv[i], "--fahrenheit")) {
             fahrenheit = 1;
         } else if (!strcmp(argv[i], "-A") || !strcmp(argv[i], "--ampm")) {

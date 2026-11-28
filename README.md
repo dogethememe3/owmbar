@@ -51,7 +51,7 @@ Example:
 
 ## Usage
 
-    owmbar [--units celsius|fahrenheit] [--time-format 24|12] [--lang CODE] [--rain-chance auto|always] [--no-forecast] [--no-tooltip] [--forecast-date-format FORMAT] [--format FORMAT] [--plain] [--interval SECONDS] [--lat LAT] [--lon LON] [-c, --config PATH] [--once] [-F, --fahrenheit] [-A, --ampm] [-h, --help]
+    owmbar [--units celsius|fahrenheit] [--time-format 24|12] [--lang CODE] [--rain-chance auto|always] [--no-forecast] [--no-tooltip] [--forecast-date-format FORMAT] [--format FORMAT] [--plain] [--interval SECONDS] [--lat LAT] [--lon LON] [-c, --config PATH] [--once] [--no-errors] [-F, --fahrenheit] [-A, --ampm] [-h, --help]
 
 Intended use is as a Waybar custom module:
 
