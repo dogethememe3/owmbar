@@ -26,7 +26,7 @@
  *        [--lang CODE] [--interval SECONDS] [--config PATH]
  *        [--lat LAT] [--lon LON] [--forecast-date-format FORMAT]
  *        [--format FORMAT] [--plain] [--no-forecast] [--no-tooltip]
- *        [--rain-chance auto|always] [--once] [-F] [-A] [-h]
+ *        [--tooltip-order LIST] [--rain-chance auto|always] [--once] [-F] [-A] [-h]
  */
 #define _POSIX_C_SOURCE 200809
 #include <ctype.h>
@@ -116,6 +116,7 @@ static void usage(void)
             "  --plain                        print plain text instead of JSON\n"
             "  --no-forecast                do not show the forecast table\n"
             "  --no-tooltip                 do not show the tooltip\n"
+            "  --tooltip-order LIST         comma-separated tooltip fields in display order (default: all)\n"
             "  --rain-chance auto|always      always show rain chance in the forecast table\n"
             "  --once                         fetch once and exit\n"
             "  --no-errors                    do not print any error output\n"
@@ -133,6 +134,70 @@ static int need_arg(const char *opt)
 }
 
 /* --- config file ------------------------------------------------------ */
+
+/* Tooltip measurement fields, in default display order. */
+enum tooltip_field {
+    TOOLTIP_WIND = 0,
+    TOOLTIP_HUMIDITY,
+    TOOLTIP_PRESSURE,
+    TOOLTIP_VISIBILITY,
+    TOOLTIP_CLOUD_COVER,
+    TOOLTIP_HIGH_LOW,
+    TOOLTIP_SUNRISE,
+    TOOLTIP_SUNSET,
+    TOOLTIP_NFIELDS
+};
+
+static const char *tooltip_field_names[] = {
+    "wind", "humidity", "pressure", "visibility",
+    "cloud-cover", "high-low", "sunrise", "sunset",
+};
+
+/* Parse a comma-separated list of tooltip field names into order (at most
+ * TOOLTIP_NFIELDS entries) and set *nfields; unknown tokens are skipped.
+ * Returns 0 on success, -1 if any token was unknown. */
+static int parse_tooltip_order(const char *val, int *order, int *nfields)
+{
+    *nfields = 0;
+    int bad = 0;
+    const char *tok = val;
+    while (*tok) {
+        while (*tok == ' ' || *tok == '\t' || *tok == ',')
+            tok++;
+        if (!*tok)
+            break;
+        const char *start = tok;
+        while (*tok && *tok != ',' && *tok != ' ' && *tok != '\t')
+            tok++;
+        size_t len = (size_t)(tok - start);
+        char name[32];
+        if (len >= sizeof name) {
+            bad = 1;
+            continue;
+        }
+        memcpy(name, start, len);
+        name[len] = 0;
+        int idx = -1;
+        for (int i = 0; i < TOOLTIP_NFIELDS; i++) {
+            if (strcmp(name, tooltip_field_names[i]) == 0) {
+                idx = i;
+                break;
+            }
+        }
+        if (idx < 0) {
+            bad = 1;
+            continue;
+        }
+        int dup = 0;
+        for (int j = 0; j < *nfields; j++) {
+            if (order[j] == idx)
+                dup = 1;
+        }
+        if (!dup)
+            order[(*nfields)++] = idx;
+    }
+    return bad ? -1 : 0;
+}
 
 struct config {
     char api_key[128];
@@ -152,9 +217,10 @@ struct config {
     char format[128];  /* custom one-line format (wttr.in-style); empty = default */
     int plain;         /* 1 = print plain text instead of JSON */
     int no_tooltip;    /* 1 = do not show the tooltip */
-    /* Show individual tooltip fields (1 = show, default 1). */
-    int show_wind, show_hum, show_pres, show_vis;
-    int show_clouds, show_highlow, show_sunrise, show_sunset;
+    /* Tooltip measurement fields in display order (indices into
+     * tooltip_field_names[]); unlisted fields are hidden. */
+    int tooltip_order[TOOLTIP_NFIELDS];
+    int tooltip_nfields;
 };
 
 /* Unknown config keys already warned about (config is reloaded every refresh cycle). */
@@ -200,15 +266,6 @@ static int copy_cfg_value(const char *key, const char *val, char *dst, size_t sz
 }
 
 /* Parse a 0/1 boolean config value; warn on anything else. */
-static void parse_bool(const char *key, const char *val, int *out)
-{
-    if (strcmp(val, "1") == 0)
-        *out = 1;
-    else if (strcmp(val, "0") == 0)
-        *out = 0;
-    else
-        warn_bad_value(key, val);
-}
 
 static int load_config(const char *path, struct config *cfg)
 {
@@ -220,8 +277,9 @@ static int load_config(const char *path, struct config *cfg)
     cfg->use24 = 1;       /* default: 24h */
     cfg->interval = 3600.0; /* default: 1 hour */
     cfg->forecast_days = 0; /* default: all days */
-    cfg->show_wind = cfg->show_hum = cfg->show_pres = cfg->show_vis = 1;
-    cfg->show_clouds = cfg->show_highlow = cfg->show_sunrise = cfg->show_sunset = 1;
+    cfg->tooltip_nfields = TOOLTIP_NFIELDS; /* default: all fields, in order */
+    for (int i = 0; i < TOOLTIP_NFIELDS; i++)
+        cfg->tooltip_order[i] = i;
     snprintf(cfg->forecast_date_format, sizeof cfg->forecast_date_format,
              "%s", "%a %d/%m"); /* default: e.g. "Sat 29/11" */
     char line[512];
@@ -305,22 +363,12 @@ static int load_config(const char *path, struct config *cfg)
             }
         } else if (strcmp(p, "format") == 0) {
             copy_cfg_value(p, val, cfg->format, sizeof cfg->format);
-        } else if (strcmp(p, "tooltip-wind") == 0) {
-            parse_bool(p, val, &cfg->show_wind);
-        } else if (strcmp(p, "tooltip-humidity") == 0) {
-            parse_bool(p, val, &cfg->show_hum);
-        } else if (strcmp(p, "tooltip-pressure") == 0) {
-            parse_bool(p, val, &cfg->show_pres);
-        } else if (strcmp(p, "tooltip-visibility") == 0) {
-            parse_bool(p, val, &cfg->show_vis);
-        } else if (strcmp(p, "tooltip-cloud-cover") == 0) {
-            parse_bool(p, val, &cfg->show_clouds);
-        } else if (strcmp(p, "tooltip-high-low") == 0) {
-            parse_bool(p, val, &cfg->show_highlow);
-        } else if (strcmp(p, "tooltip-sunrise") == 0) {
-            parse_bool(p, val, &cfg->show_sunrise);
-        } else if (strcmp(p, "tooltip-sunset") == 0) {
-            parse_bool(p, val, &cfg->show_sunset);
+        } else if (strcmp(p, "tooltip-order") == 0) {
+            /* Comma-separated list of field names; fields are shown in the
+             * listed order and unlisted fields are hidden. */
+            if (parse_tooltip_order(val, cfg->tooltip_order,
+                                    &cfg->tooltip_nfields) != 0)
+                warn_bad_value(p, val);
         } else {
             /* The config is reloaded every refresh cycle, so warn once per
              * unknown key instead of spamming stderr every interval. */
@@ -382,15 +430,7 @@ static int ensure_config(const char *path)
         "# interval=3600\n"
         "# forecast-days=1-5 (0 = no forecast)\n"
         "# format=%c %t\n"
-        "# --- tooltip fields (1 = show, default; 0 = hide) ---\n"
-        "# tooltip-wind=1\n"
-        "# tooltip-humidity=1\n"
-        "# tooltip-pressure=1\n"
-        "# tooltip-visibility=1\n"
-        "# tooltip-cloud-cover=1\n"
-        "# tooltip-high-low=1\n"
-        "# tooltip-sunrise=1\n"
-        "# tooltip-sunset=1\n";
+        "# tooltip-order=wind,humidity,pressure,visibility,cloud-cover,high-low,sunrise,sunset\n";
     if (write(fd, tmpl, sizeof tmpl - 1) < 0) {
         close(fd);
         return -1;
@@ -1704,47 +1744,69 @@ static void build_tooltip(const struct config *cfg, int fahrenheit, int use24,
         tl = append(tip, tip_sz, tl, w->name);
     }
     tl = append(tip, tip_sz, tl, "</b>\n");
-    if (cfg->show_wind && w->ok_wind && w->wind > 0) {
-        tl = append(tip, tip_sz, tl, "Wind: ");
-        tl = append(tip, tip_sz, tl, w->wb);
-        tl = append(tip, tip_sz, tl, "\n");
-    }
-    if (cfg->show_hum && w->ok_hum && w->humidity >= 0 && w->humidity <= 100) {
-        tl = append(tip, tip_sz, tl, "Humidity: ");
-        tl = append(tip, tip_sz, tl, w->hbuf);
-        tl = append(tip, tip_sz, tl, "%\n");
-    }
-    if (cfg->show_pres && w->ok_pres && w->pressure > 0) {
-        tl = append(tip, tip_sz, tl, "Pressure: ");
-        tl = append(tip, tip_sz, tl, w->pbuf);
-        tl = append(tip, tip_sz, tl, " hPa\n");
-    }
-    if (cfg->show_vis && w->ok_vis && w->visibility > 0) {
-        tl = append(tip, tip_sz, tl, "Visibility: ");
-        tl = append(tip, tip_sz, tl, w->vbuf);
-        tl = append(tip, tip_sz, tl, " km\n");
-    }
-    if (cfg->show_clouds && w->ok_clouds && w->clouds >= 0 && w->clouds <= 100) {
-        tl = append(tip, tip_sz, tl, "Cloud cover: ");
-        tl = append(tip, tip_sz, tl, w->cbuf);
-        tl = append(tip, tip_sz, tl, "%\n");
-    }
-    if (cfg->show_highlow && w->ok_tmax && w->ok_tmin) {
-        tl = append(tip, tip_sz, tl, "High/Low: ");
-        tl = append(tip, tip_sz, tl, w->tlbuf);
-        tl = append(tip, tip_sz, tl, "\n");
-    }
-    if (cfg->show_sunrise && w->sunrise > 0) {
-        fmt_unix((time_t)w->sunrise, use24, tbuf, sizeof tbuf);
-        tl = append(tip, tip_sz, tl, "Sunrise: ");
-        tl = append(tip, tip_sz, tl, tbuf);
-        tl = append(tip, tip_sz, tl, "\n");
-    }
-    if (cfg->show_sunset && w->sunset > 0) {
-        fmt_unix((time_t)w->sunset, use24, tbuf, sizeof tbuf);
-        tl = append(tip, tip_sz, tl, "Sunset: ");
-        tl = append(tip, tip_sz, tl, tbuf);
-        tl = append(tip, tip_sz, tl, "\n");
+    for (int i = 0; i < cfg->tooltip_nfields; i++) {
+        switch (cfg->tooltip_order[i]) {
+        case TOOLTIP_WIND:
+            if (w->ok_wind && w->wind > 0) {
+                tl = append(tip, tip_sz, tl, "Wind: ");
+                tl = append(tip, tip_sz, tl, w->wb);
+                tl = append(tip, tip_sz, tl, "\n");
+            }
+            break;
+        case TOOLTIP_HUMIDITY:
+            if (w->ok_hum && w->humidity >= 0 && w->humidity <= 100) {
+                tl = append(tip, tip_sz, tl, "Humidity: ");
+                tl = append(tip, tip_sz, tl, w->hbuf);
+                tl = append(tip, tip_sz, tl, "%\n");
+            }
+            break;
+        case TOOLTIP_PRESSURE:
+            if (w->ok_pres && w->pressure > 0) {
+                tl = append(tip, tip_sz, tl, "Pressure: ");
+                tl = append(tip, tip_sz, tl, w->pbuf);
+                tl = append(tip, tip_sz, tl, " hPa\n");
+            }
+            break;
+        case TOOLTIP_VISIBILITY:
+            if (w->ok_vis && w->visibility > 0) {
+                tl = append(tip, tip_sz, tl, "Visibility: ");
+                tl = append(tip, tip_sz, tl, w->vbuf);
+                tl = append(tip, tip_sz, tl, " km\n");
+            }
+            break;
+        case TOOLTIP_CLOUD_COVER:
+            if (w->ok_clouds && w->clouds >= 0 && w->clouds <= 100) {
+                tl = append(tip, tip_sz, tl, "Cloud cover: ");
+                tl = append(tip, tip_sz, tl, w->cbuf);
+                tl = append(tip, tip_sz, tl, "%\n");
+            }
+            break;
+        case TOOLTIP_HIGH_LOW:
+            if (w->ok_tmax && w->ok_tmin) {
+                tl = append(tip, tip_sz, tl, "High/Low: ");
+                tl = append(tip, tip_sz, tl, w->tlbuf);
+                tl = append(tip, tip_sz, tl, "\n");
+            }
+            break;
+        case TOOLTIP_SUNRISE:
+            if (w->sunrise > 0) {
+                fmt_unix((time_t)w->sunrise, use24, tbuf, sizeof tbuf);
+                tl = append(tip, tip_sz, tl, "Sunrise: ");
+                tl = append(tip, tip_sz, tl, tbuf);
+                tl = append(tip, tip_sz, tl, "\n");
+            }
+            break;
+        case TOOLTIP_SUNSET:
+            if (w->sunset > 0) {
+                fmt_unix((time_t)w->sunset, use24, tbuf, sizeof tbuf);
+                tl = append(tip, tip_sz, tl, "Sunset: ");
+                tl = append(tip, tip_sz, tl, tbuf);
+                tl = append(tip, tip_sz, tl, "\n");
+            }
+            break;
+        default:
+            break;
+        }
     }
 
     struct tm now_tm = {0};
@@ -2123,6 +2185,7 @@ int main(int argc, char **argv)
     double interval = -1.0;
     char forecast_date_format[64] = "";
     char format[128] = "";
+    char tooltip_order[256] = "";
     char cli_lat[32] = "";
     char cli_lon[32] = "";
     char cli_lang[8] = "";
@@ -2214,6 +2277,18 @@ int main(int argc, char **argv)
             plain = 1;
         } else if (!strcmp(argv[i], "--no-tooltip")) {
             no_tooltip = 1;
+        } else if (!strcmp(argv[i], "--tooltip-order")) {
+            if (i + 1 >= argc)
+                return need_arg("--tooltip-order");
+            int order[TOOLTIP_NFIELDS];
+            int nfields = 0;
+            if (parse_tooltip_order(argv[i + 1], order, &nfields) != 0) {
+                fprintf(stderr, "owmbar: --tooltip-order: unknown field in '%s'\n",
+                        argv[i + 1]);
+                return 1;
+            }
+            snprintf(tooltip_order, sizeof tooltip_order, "%s", argv[i + 1]);
+            i++;
         } else if (!strcmp(argv[i], "--lat")) {
             if (i + 1 >= argc)
                 return need_arg("--lat");
@@ -2321,6 +2396,9 @@ int main(int argc, char **argv)
                 snprintf(cfg.forecast_date_format, sizeof cfg.forecast_date_format, "%s", forecast_date_format);
             if (format[0])
                 snprintf(cfg.format, sizeof cfg.format, "%s", format);
+            if (tooltip_order[0])
+                parse_tooltip_order(tooltip_order, cfg.tooltip_order,
+                                    &cfg.tooltip_nfields);
             do_fetch(&cfg, eff_fahrenheit, eff_use24);
         }
         if (once)
@@ -2460,6 +2538,51 @@ static void test_truncated_values(void)
     CHECK(cfg.have_key == 0);   /* truncated api_key is rejected */
     CHECK(cfg.have_lang == 0);  /* truncated lang is rejected */
     CHECK(strcmp(cfg.format, "%c%t") == 0); /* short format accepted */
+
+    remove(path);
+}
+
+static void test_tooltip_order(void)
+{
+    const char *path = "/tmp/owmbar-test-config-tooltip";
+    FILE *f = fopen(path, "w");
+    if (!f) {
+        fprintf(stderr, "FAIL: cannot create %s\n", path);
+        return;
+    }
+    fputs("api_key=abc123\ntooltip-order=sunset,wind,humidity\n", f);
+    fclose(f);
+
+    struct config cfg = {0};
+    CHECK(load_config(path, &cfg) == 0);
+    CHECK(cfg.tooltip_nfields == 3);
+    CHECK(cfg.tooltip_order[0] == TOOLTIP_SUNSET);
+    CHECK(cfg.tooltip_order[1] == TOOLTIP_WIND);
+    CHECK(cfg.tooltip_order[2] == TOOLTIP_HUMIDITY);
+
+    /* Default: all fields, in order. */
+    FILE *f2 = fopen(path, "w");
+    if (f2) {
+        fputs("api_key=abc123\n", f2);
+        fclose(f2);
+        struct config cfg2 = {0};
+        CHECK(load_config(path, &cfg2) == 0);
+        CHECK(cfg2.tooltip_nfields == TOOLTIP_NFIELDS);
+        for (int i = 0; i < TOOLTIP_NFIELDS; i++)
+            CHECK(cfg2.tooltip_order[i] == i);
+    }
+
+    /* Unknown tokens are skipped with a warning; duplicates skipped. */
+    FILE *f3 = fopen(path, "w");
+    if (f3) {
+        fputs("api_key=abc123\ntooltip-order=wind,bogus,wind,humidity\n", f3);
+        fclose(f3);
+        struct config cfg3 = {0};
+        CHECK(load_config(path, &cfg3) == 0);
+        CHECK(cfg3.tooltip_nfields == 2);
+        CHECK(cfg3.tooltip_order[0] == TOOLTIP_WIND);
+        CHECK(cfg3.tooltip_order[1] == TOOLTIP_HUMIDITY);
+    }
 
     remove(path);
 }
@@ -2634,6 +2757,7 @@ int main(void)
     test_is_number();
     test_load_config();
     test_truncated_values();
+    test_tooltip_order();
     test_pad_left();
     test_fmt_unix();
     test_dechunk();
