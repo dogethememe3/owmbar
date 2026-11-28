@@ -47,6 +47,7 @@
 #include <time.h>
 #include <unistd.h>
 #include <openssl/ssl.h>
+#include <openssl/x509v3.h>
 
 #define HOST      "api.openweathermap.org"
 #define PORT      "443"
@@ -387,6 +388,15 @@ static int tls_connect(const char *host, const char *port,
 
     SSL_set_fd(s, fd);
     SSL_set_tlsext_host_name(s, host);
+    /* Verify the certificate against the hostname; without this any cert
+     * trusted by the system CA store would pass the handshake. */
+    X509_VERIFY_PARAM *param = SSL_get0_param(s);
+    if (!param || X509_VERIFY_PARAM_set1_host(param, host, 0) != 1) {
+        close(fd);
+        SSL_free(s);
+        return -1;
+    }
+    X509_VERIFY_PARAM_set_hostflags(param, X509_CHECK_FLAG_NO_PARTIAL_WILDCARDS);
     if (SSL_connect(s) != 1) {
         close(fd);
         SSL_free(s);
