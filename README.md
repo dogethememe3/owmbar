@@ -89,6 +89,27 @@ One line of JSON per refresh (use `"return-type": "json"` in waybar):
 | `class`      | CSS class, e.g. `weather-snow` |
 | `tooltip`    | HTML tooltip: description, wind, humidity, pressure, visibility, sunrise, sunset, observation time, and the forecast table |
 
+## CSS classes
+
+The `class` key carries a `weather-*` class derived from the weather icon code
+(so it stays stable when the description is translated via `lang`). The value
+of `alt` is the same word without the `weather-` prefix. Style them directly in
+your waybar theme, e.g.:
+
+    .weather-sunny { color: #ffd700; }
+
+| Class                   | Meaning                          | OWM icon codes |
+|-------------------------|----------------------------------|----------------|
+| `weather-sunny`         | Clear sky                        | 01             |
+| `weather-partly_cloudy` | Few clouds                       | 02             |
+| `weather-cloudy`        | Clouds (also the fallback for unknown codes) | 03, 04 |
+| `weather-raining`       | Rain                             | 09, 72–77, 80–82 |
+| `weather-light_rain`    | Light rain                       | 10, 70, 71     |
+| `weather-storm`         | Thunderstorm                     | 11, 95, 96, 99 |
+| `weather-snow`          | Snow                             | 13             |
+| `weather-mist`          | Mist / fog / drizzle             | 45, 48, 50–53  |
+| `weather-error`         | API failure (no data)            | —              |
+
 ## Compilation
 
 Requires only `libc` and the OpenSSL development headers (`libssl` on Arch

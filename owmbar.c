@@ -1129,21 +1129,6 @@ static void pad_left(char *out, size_t n, const char *s, int w)
     out[bytes + (total - chars)] = 0;
 }
 
-/* desc -> css class: lowercase, first comma part, spaces -> _ */
-static void css_class_from(const char *desc, char *out, size_t n)
-{
-    size_t o = 0;
-    for (const char *p = desc; *p && *p != ','; p++) {
-        char c = (char)tolower((unsigned char)*p);
-        if (c == ' ')
-            c = '_';
-        if (o + 1 < n)
-            out[o++] = c;
-    }
-    while (o && (out[o - 1] == '_' || isspace((unsigned char)out[o - 1])))
-        out[--o] = 0;
-}
-
 /* "14:35" (24h) or "2:35 PM" (12h) from a local time; the AM/PM marker is
  * taken from the current LC_TIME locale so it follows the system language */
 static void fmt_time(const struct tm *tm, int use24, char *out, size_t n)
@@ -1407,8 +1392,7 @@ static void do_fetch(const struct config *cfg, int fahrenheit, int use24,
     if (ok_wind && wind > 0)
         snprintf(windbuf, sizeof windbuf, "%.1f %s", wind, wind_unit);
 
-    char cls[64] = "";
-    css_class_from(desc, cls, sizeof cls);
+    const char *cls = owm_lookup(icon)->word;
     if (desc[0])
         desc[0] = (char)toupper((unsigned char)desc[0]);
 
@@ -1569,7 +1553,7 @@ static void do_fetch(const struct config *cfg, int fahrenheit, int use24,
     fputs("\",\"wind\":\"", stdout);
     fputs(windbuf, stdout);
     fputs("\",\"class\":\"weather-", stdout);
-    fputs(cls[0] ? cls : "unknown", stdout);
+    fputs(cls, stdout);
     fputs("\",\"tooltip\":\"", stdout);
     print_json_escaped(tip);
     fputs("\"}\n", stdout);
