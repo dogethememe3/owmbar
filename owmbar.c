@@ -100,6 +100,7 @@ static void usage(void)
             "  --lat LAT                      latitude (requires --lon; overrides config)\n"
             "  --lon LON                      longitude (requires --lat; overrides config)\n"
             "  --forecast-date-format FORMAT  strftime format of the forecast day header\n"
+            "  --no-forecast                do not show the forecast table\n"
             "  --rain-chance auto|always      always show rain chance in the forecast table\n"
             "  --once                         fetch once and exit\n"
             "  -F                             fahrenheit\n"
@@ -123,6 +124,7 @@ struct config {
     char forecast_date_format[64]; /* strftime format of the forecast day header */
     int forecast_days; /* days shown in the forecast table (default 0 = all) */
     int rain_chance_always; /* 1 = always show rain chance in forecast cells */
+    int no_forecast;   /* 1 = do not show the forecast table */
 };
 
 static int load_config(const char *path, struct config *cfg)
@@ -199,7 +201,9 @@ static int load_config(const char *path, struct config *cfg)
             snprintf(cfg->forecast_date_format, sizeof cfg->forecast_date_format, "%s", val);
         } else if (strcmp(p, "forecast-days") == 0) {
             int v = atoi(val);
-            if (v >= 1 && v <= 5)
+            if (v == 0)
+                cfg->no_forecast = 1;
+            else if (v >= 1 && v <= 5)
                 cfg->forecast_days = v;
         } else {
             fprintf(stderr, "owmbar: unknown config key: %s\n", p);
@@ -245,7 +249,7 @@ static int ensure_config(const char *path)
         "# time-format=24|12\n"
         "# lang=<code>  # language for API descriptions (default: system locale)\n"
         "# interval=3600\n"
-        "# forecast-days=1-5\n";
+        "# forecast-days=1-5 (0 = no forecast)\n";
     if (write(fd, tmpl, sizeof tmpl - 1) < 0) {
         close(fd);
         return -1;
@@ -1503,7 +1507,7 @@ static void do_fetch(const struct config *cfg, int fahrenheit, int use24,
     build_query("/data/2.5/forecast", lat, lon, cfg->api_key, fahrenheit, lang,
                 fquery, sizeof fquery);
     struct day_forecast days[5];
-    int ndays = fetch_forecast(HOST, PORT, fquery, days);
+    int ndays = cfg->no_forecast ? 0 : fetch_forecast(HOST, PORT, fquery, days);
     if (cfg->forecast_days > 0 && ndays > cfg->forecast_days)
         ndays = cfg->forecast_days;
     if (ndays > 0) {
@@ -1600,7 +1604,7 @@ static void do_fetch(const struct config *cfg, int fahrenheit, int use24,
 int main(int argc, char **argv)
 {
     /* -1 = not set on the command line (fall back to the config file) */
-    int use24 = -1, fahrenheit = -1, rain_chance_always = -1, once = 0;
+    int use24 = -1, fahrenheit = -1, rain_chance_always = -1, no_forecast = -1, once = 0;
     double interval = -1.0;
     char forecast_date_format[64] = "";
     char cli_lat[32] = "";
@@ -1675,6 +1679,8 @@ int main(int argc, char **argv)
                 fprintf(stderr, "owmbar: --rain-chance must be auto or always\n");
                 return 1;
             }
+        } else if (!strcmp(argv[i], "--no-forecast")) {
+            no_forecast = 1;
         } else if (!strcmp(argv[i], "--lat")) {
             if (i + 1 >= argc)
                 return 1;
@@ -1753,6 +1759,8 @@ int main(int argc, char **argv)
             }
             if (rain_chance_always >= 0)
                 cfg.rain_chance_always = rain_chance_always;
+            if (no_forecast >= 0)
+                cfg.no_forecast = no_forecast;
         }
         if (!reason && !cfg.location_ip) {
             if (!cfg.have_lat || !is_number(cfg.lat))

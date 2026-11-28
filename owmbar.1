@@ -8,6 +8,7 @@ owmbar \- weather display for waybar
 [\fB\-\-lang\fR CODE]
 [\fB\-\-interval\fR SECONDS]
 [\fB\-\-forecast-date-format\fR FORMAT]
+[\fB\-\-no-forecast\fR]
 [\fB\-\-c\fR | \fB\-\-config\fR PATH]
 [\fB\-\-lat\fR LAT]
 [\fB\-\-lon\fR LON]
@@ -81,6 +82,9 @@ The value must be positive.
 .B \-\-forecast-date-format FORMAT
 strftime format of the forecast day header. Default: \fB%a %d/%m\fR.
 .TP
+.B \-\-no-forecast
+Do not show the forecast table.
+.TP
 .B \-\-c , \-\-config PATH
 Path of the configuration file.
 Default: \fB~/.config/owmbar/config\fR.
@@ -143,8 +147,8 @@ strftime format of the forecast day header (day name and date).
 Default: \fB%a %d/%m\fB (e.g. "Sat 29/11").
 .TP
 .B forecast-days
-Number of days shown in the tooltip forecast table (\fB1\fB to \fB5\fB).
-Default: all available days (up to \fB5\fB).
+Number of days shown in the tooltip forecast table (\fB1\fB to \fB5\fB);
+\fB0\fB hides the table. Default: all available days (up to \fB5\fB).
 .TP
 .B rain-chance
 \fBauto\fB (default) or \fBalways\fB. Show rain chance in every forecast cell,

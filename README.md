@@ -32,7 +32,7 @@ config file (empty `api_key`, `location=ip`) are created automatically.
 | `lang`       | system locale | Language for API descriptions (e.g. `de`, `fr`); defaults to the system locale (`LC_ALL`/`LANG`) |
 | `interval`   | `3600`    | Refresh interval in seconds |
 | `forecast-date-format` | `%a %d/%m` | Format of the forecast day header (strftime) |
-| `forecast-days`  | `5`       | Number of days shown in the tooltip forecast table (1–5); default shows all available days |
+| `forecast-days`  | all       | Number of days shown in the tooltip forecast table (`0` hides it, 1–5); default shows all available days |
 | `rain-chance`    | `auto`    | `auto` (default) or `always`; show rain chance in all forecast cells |
 
 The config file defaults to `~/.config/owmbar/config`; set `XDG_CONFIG_HOME`
@@ -50,7 +50,7 @@ Example:
 
 ## Usage
 
-    owmbar [--units celsius|fahrenheit] [--time-format 24|12] [--lang CODE] [--rain-chance auto|always] [--interval SECONDS] [--lat LAT] [--lon LON] [-c, --config PATH] [-F] [-A] [-h]
+    owmbar [--units celsius|fahrenheit] [--time-format 24|12] [--lang CODE] [--rain-chance auto|always] [--no-forecast] [--interval SECONDS] [--lat LAT] [--lon LON] [-c, --config PATH] [-F] [-A] [-h]
 
 Intended use is as a Waybar custom module:
 
