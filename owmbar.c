@@ -1123,6 +1123,16 @@ static void print_json_escaped(const char *s)
     }
 }
 
+/* Emit "key":"value" with value JSON-escaped. */
+static void json_field(const char *key, const char *value)
+{
+    fputs("\"", stdout);
+    fputs(key, stdout);
+    fputs("\":\"", stdout);
+    print_json_escaped(value);
+    fputs("\"", stdout);
+}
+
 /* append s to buf at pos, bounded; returns new position */
 static int append(char *buf, size_t size, int pos, const char *s)
 {
@@ -1233,10 +1243,15 @@ static void fmt_hour(const struct tm *tm, int use24, char *out, size_t n)
  */
 static void emit_error(const char *reason)
 {
-    fputs("{\"text\":\"⚠️\",\"class\":\"weather-error\",\"tooltip\":\"", stdout);
-    print_json_escaped("owmbar: ");
-    print_json_escaped(reason);
-    fputs("\"}\n", stdout);
+    char msg[128];
+    snprintf(msg, sizeof msg, "owmbar: %s", reason);
+    fputs("{", stdout);
+    json_field("text", "⚠️");
+    fputs(",", stdout);
+    json_field("class", "weather-error");
+    fputs(",", stdout);
+    json_field("tooltip", msg);
+    fputs("}\n", stdout);
     fflush(stdout);
 }
 
@@ -1705,19 +1720,21 @@ static void do_fetch(const struct config *cfg, int fahrenheit, int use24,
         return;
     }
 
-    fputs("{\"text\":\"", stdout);
-    print_json_escaped(text);
-    fputs("\",\"alt\":\"", stdout);
-    fputs(owm_lookup(icon)->word, stdout);
-    fputs("\",\"feels_like\":\"", stdout);
-    fputs(feelbuf, stdout);
-    fputs("\",\"wind\":\"", stdout);
-    fputs(windbuf, stdout);
-    fputs("\",\"class\":\"weather-", stdout);
-    fputs(cls, stdout);
-    fputs("\",\"tooltip\":\"", stdout);
-    print_json_escaped(tip);
-    fputs("\"}\n", stdout);
+    char clsbuf[64];
+    snprintf(clsbuf, sizeof clsbuf, "weather-%s", cls);
+    fputs("{", stdout);
+    json_field("text", text);
+    fputs(",", stdout);
+    json_field("alt", owm_lookup(icon)->word);
+    fputs(",", stdout);
+    json_field("feels_like", feelbuf);
+    fputs(",", stdout);
+    json_field("wind", windbuf);
+    fputs(",", stdout);
+    json_field("class", clsbuf);
+    fputs(",", stdout);
+    json_field("tooltip", tip);
+    fputs("}\n", stdout);
     fflush(stdout);
     free(body);
 }
