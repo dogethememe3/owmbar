@@ -5,12 +5,14 @@ Weather display for [Waybar](https://github.com/Alexays/Waybar), backed by
 
 owmbar shows the current weather in a Waybar custom-script module: icon and
 temperature (and feels-like) in the bar, with a tooltip carrying the details (wind,
-humidity, pressure, visibility, sunrise, sunset, last update time) plus a
+humidity, pressure, visibility, cloud cover, today's high/low, sunrise, sunset,
+last update time) plus a
 5-day forecast. It loops on its own, refreshing the data every hour
 (configurable via `--interval`).
 
 The forecast covers the next 5 days; each day lists all 3-hour blocks with
-the temperature and icon (and rain chance when non-zero). Each day starts from the first block after
+the temperature and icon (and rain chance when non-zero, precipitation amount
+in mm when non-zero, wind gusts, and dew point). Each day starts from the first block after
 midnight (the API grid is aligned to UTC, so the first block is not always
 00:00 in your local timezone). Times follow the `--time-format` option
 (24-hour or 12-hour).
