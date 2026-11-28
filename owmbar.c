@@ -1157,6 +1157,8 @@ static void json_field(const char *key, const char *value)
 /* append s to buf at pos, bounded; returns new position */
 static int append(char *buf, size_t size, int pos, const char *s)
 {
+    if ((size_t)pos >= size)
+        return pos;
     size_t l = strlen(s);
     if ((size_t)pos + l + 1 > size)
         l = size - (size_t)pos - 1;
