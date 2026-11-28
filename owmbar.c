@@ -1169,6 +1169,13 @@ struct day_forecast {
     struct forecast_block blocks[8];
 };
 
+/* In-memory cache of the forecast; the API's grid updates every 3 hours, so
+ * most hourly refreshes would refetch identical data. */
+static struct day_forecast cached_days[5];
+static int cached_ndays = 0;
+static time_t cached_at = 0;
+static int cached_fahrenheit = -1;
+static char cached_lat[32] = "", cached_lon[32] = "";
 /*
  * Fetch the 5-day forecast (3-hour steps) and store every block for up to
  * 6 distinct dates (the API's fixed 120h window can span 6 local calendar
@@ -1179,13 +1186,6 @@ struct day_forecast {
  * complete days are returned (the partial last day is dropped).
  * Returns the number of days filled (0-5).
  */
-/* In-memory cache of the forecast; the API's grid updates every 3 hours, so
- * most hourly refreshes would refetch identical data. */
-static struct day_forecast cached_days[5];
-static int cached_ndays = 0;
-static time_t cached_at = 0;
-static int cached_fahrenheit = -1;
-static char cached_lat[32] = "", cached_lon[32] = "";
 static int fetch_forecast(const char *host, const char *port, const char *path,
                           struct day_forecast *days)
 {
@@ -1325,7 +1325,6 @@ static int append(char *buf, size_t size, int pos, const char *s)
     return pos + (int)l;
 }
 
-/* Left-align s in out, space-padded to width w (bounded by n bytes). */
 /* Number of UTF-8 characters in s. */
 static size_t utf8_charlen(const char *s)
 {
@@ -1338,7 +1337,7 @@ static size_t utf8_charlen(const char *s)
     return n;
 }
 
-/* Pad s on the right with spaces so the visible result is w characters wide. */
+/* Left-align s in out, space-padded to width w (bounded by n bytes). */
 static void pad_left(char *out, size_t n, const char *s, int w)
 {
     size_t bytes = strlen(s);
@@ -1442,6 +1441,8 @@ struct dns_args {
     int gen; /* generation of this lookup */
 };
 
+/* Detached resolver thread: runs getaddrinfo and writes the result only to
+ * file-scope storage, so a late result can never touch the caller's stack. */
 static void *dns_resolve_thread(void *arg)
 {
     struct dns_args *a = arg;
@@ -1467,8 +1468,8 @@ static void *dns_resolve_thread(void *arg)
 /*
  * Resolve host:port with a timeout, so an unresponsive DNS server cannot
  * hang the program. Resolution runs in a detached thread; on success the
- * caller must freeaddrinfo() the result. Returns 0 on success, -1 on failure
- * or timeout.
+ * result is handed to the caller, which must freeaddrinfo() it. Returns 0
+ * on success, -1 on failure or timeout.
  */
 static int resolve_host(const char *host, const char *port, struct addrinfo **res)
 {
