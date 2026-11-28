@@ -149,6 +149,29 @@ struct config {
 static char warned_keys[8][64];
 static int n_warned_keys = 0;
 
+/* Invalid config values already warned about. */
+static char warned_bad[8][128];
+static int n_warned_bad = 0;
+
+/* Warn once per invalid config value (config is reloaded every refresh
+ * cycle); suppress when the table is full. */
+static void warn_bad_value(const char *key, const char *val)
+{
+    char msg[128];
+    snprintf(msg, sizeof msg, "%s=%s", key, val);
+    int seen = 0;
+    for (int i = 0; i < n_warned_bad; i++) {
+        if (strcmp(warned_bad[i], msg) == 0) {
+            seen = 1;
+            break;
+        }
+    }
+    if (!seen && (size_t)n_warned_bad < sizeof warned_bad / sizeof warned_bad[0]) {
+        snprintf(warned_bad[n_warned_bad++], sizeof warned_bad[0], "%s", msg);
+        fprintf(stderr, "owmbar: invalid config value: %s\n", msg);
+    }
+}
+
 static int load_config(const char *path, struct config *cfg)
 {
     FILE *f = fopen(path, "r");
@@ -195,30 +218,36 @@ static int load_config(const char *path, struct config *cfg)
         } else if (strcmp(p, "location") == 0) {
             if (strcmp(val, "manual") == 0)
                 cfg->location_ip = 0;
-            /* "ip" is the default; other values are ignored */
+            else if (strcmp(val, "ip") != 0)
+                warn_bad_value(p, val);
         } else if (strcmp(p, "units") == 0) {
             if (strcmp(val, "fahrenheit") == 0)
                 cfg->fahrenheit = 1;
             else if (strcmp(val, "celsius") == 0)
                 cfg->fahrenheit = 0;
-            /* other values ignored */
+            else
+                warn_bad_value(p, val);
         } else if (strcmp(p, "time-format") == 0) {
             if (strcmp(val, "12") == 0)
                 cfg->use24 = 0;
             else if (strcmp(val, "24") == 0)
                 cfg->use24 = 1;
-            /* other values ignored */
+            else
+                warn_bad_value(p, val);
         } else if (strcmp(p, "lang") == 0) {
             snprintf(cfg->lang, sizeof cfg->lang, "%s", val);
             cfg->have_lang = 1;
         } else if (strcmp(p, "rain-chance") == 0) {
             if (strcmp(val, "always") == 0)
                 cfg->rain_chance_always = 1;
-            /* "auto" is the default; other values ignored */
+            else if (strcmp(val, "auto") != 0)
+                warn_bad_value(p, val);
         } else if (strcmp(p, "interval") == 0) {
             double v = atof(val);
             if (isfinite(v) && v > 0 && v <= 86400.0)
                 cfg->interval = v;
+            else
+                warn_bad_value(p, val);
         } else if (strcmp(p, "forecast-date-format") == 0) {
             snprintf(cfg->forecast_date_format, sizeof cfg->forecast_date_format, "%s", val);
         } else if (strcmp(p, "forecast-days") == 0) {
@@ -227,6 +256,8 @@ static int load_config(const char *path, struct config *cfg)
                 cfg->no_forecast = 1;
             else if (v >= 1 && v <= 5)
                 cfg->forecast_days = v;
+            else
+                warn_bad_value(p, val);
         } else if (strcmp(p, "format") == 0) {
             snprintf(cfg->format, sizeof cfg->format, "%s", val);
         } else {
@@ -2200,6 +2231,65 @@ static void test_pad_left(void)
     CHECK(strcmp(buf, "hel") == 0);
 }
 
+static void test_bad_values(void)
+{
+    const char *path = "/tmp/owmbar-test-config-bad";
+    FILE *f = fopen(path, "w");
+    if (!f) {
+        fprintf(stderr, "FAIL: cannot create %s\n", path);
+        return;
+    }
+    fputs("api_key=abc123\nunits=farenheit\ninterval=inf\nforecast-days=7\n"
+          "location=manual\nlat=40.7128\nlon=-74.0060\n", f);
+    fclose(f);
+
+    /* Capture stderr via dup2 to a temp file. */
+    const char *errpath = "/tmp/owmbar-test-stderr";
+    int errfd = open(errpath, O_WRONLY | O_CREAT | O_TRUNC, 0644);
+    if (errfd < 0) {
+        fprintf(stderr, "FAIL: cannot create %s\n", errpath);
+        return;
+    }
+    int old_err = dup2(errfd, 2);
+    if (old_err < 0) {
+        close(errfd);
+        return;
+    }
+
+    struct config cfg = {0};
+    CHECK(load_config(path, &cfg) == 0);
+    CHECK(cfg.fahrenheit == 0); /* units=farenheit not applied */
+    CHECK(cfg.interval == 3600.0); /* interval=inf not applied */
+    CHECK(cfg.forecast_days == 0 && cfg.no_forecast == 0); /* forecast-days=7 not applied */
+
+    struct config cfg2 = {0};
+    CHECK(load_config(path, &cfg2) == 0);
+
+    close(old_err);
+    close(errfd);
+
+    /* Each bad value warned exactly once across the two loads. */
+    FILE *ef = fopen(errpath, "r");
+    if (ef) {
+        char line[256];
+        int n_units = 0, n_interval = 0, n_days = 0;
+        while (fgets(line, sizeof line, ef)) {
+            if (strstr(line, "units=farenheit"))
+                n_units++;
+            else if (strstr(line, "interval=inf"))
+                n_interval++;
+            else if (strstr(line, "forecast-days=7"))
+                n_days++;
+        }
+        fclose(ef);
+        CHECK(n_units == 1);
+        CHECK(n_interval == 1);
+        CHECK(n_days == 1);
+    }
+    remove(errpath);
+    remove(path);
+}
+
 static void test_dechunk(void)
 {
     char buf[64];
@@ -2235,6 +2325,7 @@ int main(void)
     test_load_config();
     test_pad_left();
     test_dechunk();
+    test_bad_values();
     printf("ran %d tests, %d failures\n", n_tests, n_failures);
     return n_failures == 0 ? 0 : 1;
 }
