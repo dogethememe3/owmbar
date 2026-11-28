@@ -123,6 +123,14 @@ static void usage(void)
             "  -h, --help                     show this help\n");
 }
 
+/* Print an error for a missing option argument and exit 1. */
+static int need_arg(const char *opt)
+{
+    fprintf(stderr, "owmbar: %s requires an argument\n", opt);
+    usage();
+    return 1;
+}
+
 /* --- config file ------------------------------------------------------ */
 
 struct config {
@@ -1941,7 +1949,7 @@ int main(int argc, char **argv)
     for (int i = 1; i < argc; i++) {
         if (!strcmp(argv[i], "--units")) {
             if (i + 1 >= argc)
-                return 1;
+                return need_arg("--units");
             if (!strcmp(argv[i + 1], "celsius")) {
                 fahrenheit = 0;
                 i++;
@@ -1954,7 +1962,7 @@ int main(int argc, char **argv)
             }
         } else if (!strcmp(argv[i], "--time-format")) {
             if (i + 1 >= argc)
-                return 1;
+                return need_arg("--time-format");
             if (!strcmp(argv[i + 1], "12")) {
                 use24 = 0;
                 i++;
@@ -1967,16 +1975,16 @@ int main(int argc, char **argv)
             }
         } else if (!strcmp(argv[i], "--lang")) {
             if (i + 1 >= argc)
-                return 1;
+                return need_arg("--lang");
             snprintf(cli_lang, sizeof cli_lang, "%s", argv[i + 1]);
             i++;
         } else if (!strcmp(argv[i], "-c") || !strcmp(argv[i], "--config")) {
             if (i + 1 >= argc)
-                return 1;
+                return need_arg("--config");
             config_path = argv[++i];
         } else if (!strcmp(argv[i], "--interval")) {
             if (i + 1 >= argc)
-                return 1;
+                return need_arg("--interval");
             interval = atof(argv[i + 1]);
             if (!isfinite(interval) || !(interval > 0) || interval > 86400.0) {
                 fprintf(stderr, "owmbar: --interval must be between 1 and 86400\n");
@@ -1985,12 +1993,12 @@ int main(int argc, char **argv)
             i++;
         } else if (!strcmp(argv[i], "--forecast-date-format")) {
             if (i + 1 >= argc)
-                return 1;
+                return need_arg("--forecast-date-format");
             snprintf(forecast_date_format, sizeof forecast_date_format, "%s", argv[i + 1]);
             i++;
         } else if (!strcmp(argv[i], "--format")) {
             if (i + 1 >= argc)
-                return 1;
+                return need_arg("--format");
             snprintf(format, sizeof format, "%s", argv[i + 1]);
             if (strlen(format) == sizeof format - 1) {
                 fprintf(stderr, "owmbar: --format too long\n");
@@ -1999,7 +2007,7 @@ int main(int argc, char **argv)
             i++;
         } else if (!strcmp(argv[i], "--rain-chance")) {
             if (i + 1 >= argc)
-                return 1;
+                return need_arg("--rain-chance");
             if (!strcmp(argv[i + 1], "always")) {
                 rain_chance_always = 1;
                 i++;
@@ -2018,7 +2026,7 @@ int main(int argc, char **argv)
             no_tooltip = 1;
         } else if (!strcmp(argv[i], "--lat")) {
             if (i + 1 >= argc)
-                return 1;
+                return need_arg("--lat");
             if (!is_number(argv[i + 1])) {
                 fprintf(stderr, "owmbar: --lat must be a number\n");
                 return 1;
@@ -2027,7 +2035,7 @@ int main(int argc, char **argv)
             i++;
         } else if (!strcmp(argv[i], "--lon")) {
             if (i + 1 >= argc)
-                return 1;
+                return need_arg("--lon");
             if (!is_number(argv[i + 1])) {
                 fprintf(stderr, "owmbar: --lon must be a number\n");
                 return 1;
