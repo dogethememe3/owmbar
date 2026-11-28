@@ -76,6 +76,38 @@ Intended use is as a Waybar custom module:
 
 See `owmbar(1)` for the full option reference and defaults.
 
+## Format placeholders
+
+### `--format` / `format` (custom one-line format)
+
+Uses wttr.in-style placeholders; unknown placeholders are kept as-is and
+missing data renders empty. Empty value = default temperature/feels-like display.
+
+| Placeholder | Meaning |
+|-------------|---------|
+| `%c`        | Weather icon (emoji) |
+| `%C`        | Condition text (e.g. `sunny`) |
+| `%t`        | Temperature with unit (e.g. `-5°C`) |
+| `%f`        | Feels-like temperature with unit |
+| `%h`        | Humidity percentage (e.g. `79%`) |
+| `%w`        | Wind speed and direction (e.g. `0.9 m/s from WSW`) |
+| `%P`        | Pressure in hPa (e.g. `1039 hPa`) |
+| `%l`        | Location (city name) |
+| `%S`        | Sunrise time |
+| `%s`        | Sunset time |
+
+### `--forecast-date-format` / `forecast-date-format` (forecast day header)
+
+Any standard [strftime](https://man7.org/linux/man-pages/man3/strftime.3.html)
+directive may be used. Default: `%a %d/%m`. Available directives:
+`%a` abbreviated weekday name, `%A` full weekday name, `%b`/`%B` abbreviated/full
+month name, `%c` date and time in locale format, `%d` day of month (zero-padded),
+`%H` hour 24h (zero-padded), `%I` hour 12h (zero-padded), `%j` day of year,
+`%m` month (zero-padded), `%M` minute, `%p` AM/PM, `%S` second, `%U` week number
+(Sunday first), `%u` day of week (1=Mon), `%w` day of week (0=Sun), `%W` week
+number (Monday first), `%x` date in locale format, `%X` time in locale format,
+`%y` year without century, `%Y` year with century, `%%` literal percent.
+
 ## Output
 
 One line of JSON per refresh (use `"return-type": "json"` in waybar):

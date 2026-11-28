@@ -89,6 +89,12 @@ The value must be positive and at most 86400 seconds (1 day).
 .TP
 .B \-\-forecast-date-format FORMAT
 strftime format of the forecast day header. Default: \fB%a %d/%m\fR.
+Any standard strftime directive may be used, e.g. \fB%a\fR abbreviated weekday
+name, \fB%A\fR full weekday name, \fB%b\fR/\fB%B\fR month name (short/full),
+\fB%d\fR day of month, \fB%m\fR month number, \fB%H\fR hour (24h), \fB%I\fR hour
+(12h), \fB%M\fR minute, \fB%S\fR second, \fB%p\fR AM/PM, \fB%U\fR/\fB%W\fR week
+number, \fB%u\fR/\fB%w\fR day of week, \fB%x\fR/\fB%X\fR date/time in locale
+format, \fB%y\fR/\fB%Y\fR year, \fB%%\fR literal percent.
 .TP
 .B \-\-format FORMAT
 Custom one-line format using wttr.in-style placeholders. Supported
