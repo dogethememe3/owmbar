@@ -100,6 +100,7 @@ static void usage(void)
             "  --lat LAT                      latitude (requires --lon; overrides config)\n"
             "  --lon LON                      longitude (requires --lat; overrides config)\n"
             "  --forecast-date-format FORMAT  strftime format of the forecast day header\n"
+            "  --rain-chance auto|always      always show rain chance in the forecast table\n"
             "  --once                         fetch once and exit\n"
             "  -F                             fahrenheit\n"
             "  -A                             12-hour (AM/PM) time\n"
@@ -121,6 +122,7 @@ struct config {
     double interval; /* refresh interval in seconds (default 3600) */
     char forecast_date_format[64]; /* strftime format of the forecast day header */
     int forecast_days; /* days shown in the forecast table (default 0 = all) */
+    int rain_chance_always; /* 1 = always show rain chance in forecast cells */
 };
 
 static int load_config(const char *path, struct config *cfg)
@@ -185,6 +187,10 @@ static int load_config(const char *path, struct config *cfg)
         } else if (strcmp(p, "lang") == 0) {
             snprintf(cfg->lang, sizeof cfg->lang, "%s", val);
             cfg->have_lang = 1;
+        } else if (strcmp(p, "rain-chance") == 0) {
+            if (strcmp(val, "always") == 0)
+                cfg->rain_chance_always = 1;
+            /* "auto" is the default; other values ignored */
         } else if (strcmp(p, "interval") == 0) {
             double v = atof(val);
             if (v > 0)
@@ -954,6 +960,7 @@ static int load_location_cache(const char *config_path, char *lat, size_t lat_sz
 struct forecast_block {
     struct tm tmt;
     double temp;
+    double pop; /* probability of precipitation (0-1) */
     char icon[16];
 };
 
@@ -1039,6 +1046,8 @@ static int fetch_forecast(const char *host, const char *port, const char *path,
                 struct forecast_block *blk = &all[i].blocks[all[i].nblocks];
                 blk->tmt = tmt;
                 blk->temp = temp;
+                blk->pop = 0;
+                json_obj_num(el, "pop", &blk->pop);
                 snprintf(blk->icon, sizeof blk->icon, "%s", icon ? icon : "");
                 all[i].nblocks++;
             }
@@ -1489,11 +1498,18 @@ static void do_fetch(const struct config *cfg, int fahrenheit, int use24,
 #pragma GCC diagnostic pop
             colw[d] = (int)utf8_charlen(header[d]);
             for (int b = 0; b < nrows; b++) {
-                if (b < days[d].nblocks)
-                    snprintf(cell[d][b], sizeof cell[d][b], "%4d%s %s",
-                             round_double(days[d].blocks[b].temp),
-                             unit, owm_lookup(days[d].blocks[b].icon)->icon);
-                else
+                if (b < days[d].nblocks) {
+                    const struct forecast_block *blk = &days[d].blocks[b];
+                    if (blk->pop > 0 || cfg->rain_chance_always)
+                        snprintf(cell[d][b], sizeof cell[d][b], "%4d%s %s %d%%",
+                                 round_double(blk->temp), unit,
+                                 owm_lookup(blk->icon)->icon,
+                                 (int)(blk->pop * 100.0 + 0.5));
+                    else
+                        snprintf(cell[d][b], sizeof cell[d][b], "%4d%s %s",
+                                 round_double(blk->temp), unit,
+                                 owm_lookup(blk->icon)->icon);
+                } else
                     cell[d][b][0] = 0;
                 if ((int)utf8_charlen(cell[d][b]) > colw[d])
                     colw[d] = (int)utf8_charlen(cell[d][b]);
@@ -1564,7 +1580,7 @@ static void do_fetch(const struct config *cfg, int fahrenheit, int use24,
 int main(int argc, char **argv)
 {
     /* -1 = not set on the command line (fall back to the config file) */
-    int use24 = -1, fahrenheit = -1, once = 0;
+    int use24 = -1, fahrenheit = -1, rain_chance_always = -1, once = 0;
     double interval = -1.0;
     char forecast_date_format[64] = "";
     char cli_lat[32] = "";
@@ -1626,6 +1642,19 @@ int main(int argc, char **argv)
                 return 1;
             snprintf(forecast_date_format, sizeof forecast_date_format, "%s", argv[i + 1]);
             i++;
+        } else if (!strcmp(argv[i], "--rain-chance")) {
+            if (i + 1 >= argc)
+                return 1;
+            if (!strcmp(argv[i + 1], "always")) {
+                rain_chance_always = 1;
+                i++;
+            } else if (!strcmp(argv[i + 1], "auto")) {
+                rain_chance_always = 0;
+                i++;
+            } else {
+                fprintf(stderr, "owmbar: --rain-chance must be auto or always\n");
+                return 1;
+            }
         } else if (!strcmp(argv[i], "--lat")) {
             if (i + 1 >= argc)
                 return 1;
@@ -1702,6 +1731,8 @@ int main(int argc, char **argv)
                 snprintf(cfg.lang, sizeof cfg.lang, "%s", cli_lang);
                 cfg.have_lang = 1; /* CLI language overrides the config file */
             }
+            if (rain_chance_always >= 0)
+                cfg.rain_chance_always = rain_chance_always;
         }
         if (!reason && !cfg.location_ip) {
             if (!cfg.have_lat || !is_number(cfg.lat))

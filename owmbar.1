@@ -25,9 +25,9 @@ JSON per refresh, suitable for waybar custom-script modules:
 .RE
 .PP
 The bar text contains the temperature only; the weather icon is rendered as a separate element ({icon}, resolved from format-icons via the alt value); the tooltip
-contains the description, wind, humidity, city, observation time, and a 4-day forecast rendered as a horizontal table: one
+contains the description, wind, humidity, city, last update time, and a 4-day forecast rendered as a horizontal table: one
 column per day (with the day name and date as the header) and one row per
-3-hour block (with the time as the label), each cell holding the temperature and weather icon,
+3-hour block (with the time as the label), each cell holding the temperature and weather icon (and rain chance when non-zero),
 wrapped in a monospace font so the columns stay aligned. The \fBfeels_like\fR and \fBwind\fR keys carry the
 feels-like temperature and wind speed as formatted strings with units, so they can be used directly in waybar formats;
 \fBwind\fR is an empty string when unavailable or zero.
@@ -145,6 +145,10 @@ Default: \fB%a %d/%m\fB (e.g. "Sat 29/11").
 .B forecast-days
 Number of days shown in the tooltip forecast table (\fB1\fB to \fB5\fB).
 Default: all available days (up to \fB5\fB).
+.TP
+.B rain-chance
+\fBauto\fB (default) or \fBalways\fB. Show rain chance in every forecast cell,
+or only when non-zero.
 .PP
 The configuration file defaults to \fB~/.config/owmbar/config\fB; set
 \fBXDG_CONFIG_HOME\fB to use a different directory. With \fBlocation=ip\fB,

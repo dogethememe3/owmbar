@@ -5,12 +5,12 @@ Weather display for [Waybar](https://github.com/Alexays/Waybar), backed by
 
 owmbar shows the current weather in a Waybar custom-script module: icon and
 temperature (and feels-like) in the bar, with a tooltip carrying the details (wind,
-humidity, pressure, visibility, sunrise, sunset, observation time) plus a
+humidity, pressure, visibility, sunrise, sunset, last update time) plus a
 4-day forecast. It loops on its own, refreshing the data every hour
 (configurable via `--interval`).
 
 The forecast covers the next 4 days; each day lists all 3-hour blocks with
-the temperature and icon. Each day starts from the first block after
+the temperature and icon (and rain chance when non-zero). Each day starts from the first block after
 midnight (the API grid is aligned to UTC, so the first block is not always
 00:00 in your local timezone). Times follow the `--time-format` option
 (24-hour or 12-hour).
@@ -33,6 +33,7 @@ config file (empty `api_key`, `location=ip`) are created automatically.
 | `interval`   | `3600`    | Refresh interval in seconds |
 | `forecast-date-format` | `%a %d/%m` | Format of the forecast day header (strftime) |
 | `forecast-days`  | `5`       | Number of days shown in the tooltip forecast table (1–5); default shows all available days |
+| `rain-chance`    | `auto`    | `auto` (default) or `always`; show rain chance in all forecast cells |
 
 The config file defaults to `~/.config/owmbar/config`; set `XDG_CONFIG_HOME`
 to use a different directory. With `location=ip`, the resolved location is
@@ -49,7 +50,7 @@ Example:
 
 ## Usage
 
-    owmbar [--units celsius|fahrenheit] [--time-format 24|12] [--lang CODE] [--interval SECONDS] [--lat LAT] [--lon LON] [-c, --config PATH] [-F] [-A] [-h]
+    owmbar [--units celsius|fahrenheit] [--time-format 24|12] [--lang CODE] [--rain-chance auto|always] [--interval SECONDS] [--lat LAT] [--lon LON] [-c, --config PATH] [-F] [-A] [-h]
 
 Intended use is as a Waybar custom module:
 
@@ -87,7 +88,7 @@ One line of JSON per refresh (use `"return-type": "json"` in waybar):
 | `feels_like` | Feels-like temperature with unit, e.g. `-3°C` or `-25°F` |
 | `wind`       | Wind speed with unit, e.g. `2.1 m/s` or `1.3 mph`; empty string when unavailable or 0 |
 | `class`      | CSS class, e.g. `weather-snow` |
-| `tooltip`    | HTML tooltip: description, wind, humidity, pressure, visibility, sunrise, sunset, observation time, and the forecast table |
+| `tooltip`    | HTML tooltip: description, wind, humidity, pressure, visibility, sunrise, sunset, last update time, and the forecast table |
 
 ## CSS classes
 
