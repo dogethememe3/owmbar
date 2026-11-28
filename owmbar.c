@@ -695,6 +695,8 @@ static int json_parse_number(const char **p, const char *end, double *out)
     double v = strtod(tmp, &endp);
     if (endp != tmp + len)
         return -1;
+    if (!isfinite(v))
+        return -1; /* reject overflow to infinity */
     *out = v;
     *p = s;
     return 0;
@@ -2049,6 +2051,15 @@ static void test_json_parse(void)
     CHECK(json_parse("not json", 8, &v) != 0);
     CHECK(json_parse("{\"a\":}", 7, &v) != 0);
     CHECK(json_parse("", 0, &v) != 0);
+
+    /* Numbers that overflow to infinity are rejected. */
+    CHECK(json_parse("1e400", 5, &v) != 0);
+    CHECK(json_parse("-1e400", 6, &v) != 0);
+    CHECK(json_parse("1e308", 5, &v) == 0);
+    if (v) {
+        json_free(v);
+        v = NULL;
+    }
 
     /* Nesting depth cap: 64 levels parse, 65 levels fail. */
     char buf[256];
