@@ -1297,30 +1297,44 @@ static void sleep_seconds(double secs)
         ;
 }
 
-/*
- * Resolve host:port with a timeout, so an unresponsive DNS server cannot
- * hang the program. Resolution runs in a detached thread; the caller must
- * freeaddrinfo() the result. Returns 0 on success, -1 on failure or
- * timeout.
- */
+/* File-scope storage for DNS results: the detached resolver thread writes
+ * only here, so a late result can never touch the caller's stack frame. */
+static int dns_gen = 0; /* generation of the in-flight lookup */
+static struct addrinfo *dns_res = NULL;
+static int dns_rc = 2; /* 2 = pending, 0 = resolved, -1 = failed */
+
 static void *dns_resolve_thread(void *arg)
 {
     struct {
         const char *host;
         const char *port;
-        struct addrinfo **res;
-        int rc; /* 2 = pending, 0 = resolved, -1 = failed */
+        int gen; /* generation of the lookup this thread belongs to */
     } *a = arg;
     struct addrinfo hints = {0};
     hints.ai_family = AF_UNSPEC;
     hints.ai_socktype = SOCK_STREAM;
-    *a->res = NULL;
-    a->rc = -1; /* -1 = failed, 0 = resolved */
-    if (getaddrinfo(a->host, a->port, &hints, a->res) == 0)
-        a->rc = 0;
+    struct addrinfo *res = NULL;
+    if (getaddrinfo(a->host, a->port, &hints, &res) == 0) {
+        if (a->gen == dns_gen) {
+            /* Store in file-scope storage first, then signal completion. */
+            dns_res = res;
+            dns_rc = 0;
+        } else {
+            /* A newer lookup has started: discard this stale result. */
+            freeaddrinfo(res);
+        }
+    } else if (a->gen == dns_gen) {
+        dns_rc = -1; /* -1 = failed, 0 = resolved */
+    }
     return NULL;
 }
 
+/*
+ * Resolve host:port with a timeout, so an unresponsive DNS server cannot
+ * hang the program. Resolution runs in a detached thread; on success the
+ * caller must freeaddrinfo() the result. Returns 0 on success, -1 on failure
+ * or timeout.
+ */
 static int resolve_host(const char *host, const char *port, struct addrinfo **res)
 {
     /* Static argument: never freed, so the detached thread can never write
@@ -1330,13 +1344,14 @@ static int resolve_host(const char *host, const char *port, struct addrinfo **re
     static struct {
         const char *host;
         const char *port;
-        struct addrinfo **res;
-        int rc; /* 2 = pending, 0 = resolved, -1 = failed */
+        int gen; /* generation of this lookup */
     } a;
+    freeaddrinfo(dns_res); /* free result leaked by a timed-out lookup */
+    dns_res = NULL;
     a.host = host;
     a.port = port;
-    a.res = res;
-    a.rc = 2; /* 2 = pending, 0 = resolved, -1 = failed */
+    a.gen = ++dns_gen;
+    dns_rc = 2; /* 2 = pending, 0 = resolved, -1 = failed */
     pthread_t t;
     if (pthread_create(&t, NULL, dns_resolve_thread, &a) != 0)
         return -1;
@@ -1344,9 +1359,12 @@ static int resolve_host(const char *host, const char *port, struct addrinfo **re
     struct timespec ts = {0, 100 * 1000000}; /* 100 ms */
     for (int i = 0; i < TIMEOUT_S * 10; i++) {
         nanosleep(&ts, &ts);
-        if (a.rc == 0)
+        if (dns_rc == 0) {
+            *res = dns_res;
+            dns_res = NULL; /* ownership transfers to the caller */
             return 0;
-        if (a.rc == -1)
+        }
+        if (dns_rc == -1)
             return -1;
     }
     return -1; /* timed out */
