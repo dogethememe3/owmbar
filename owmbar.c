@@ -259,13 +259,17 @@ static int load_config(const char *path, struct config *cfg)
         } else if (strcmp(p, "forecast-date-format") == 0) {
             snprintf(cfg->forecast_date_format, sizeof cfg->forecast_date_format, "%s", val);
         } else if (strcmp(p, "forecast-days") == 0) {
-            int v = atoi(val);
-            if (v == 0)
-                cfg->no_forecast = 1;
-            else if (v >= 1 && v <= 5)
-                cfg->forecast_days = v;
-            else
+            char *end;
+            long v = strtol(val, &end, 10);
+            if (end == val || *end != 0) {
                 warn_bad_value(p, val);
+            } else if (v == 0) {
+                cfg->no_forecast = 1;
+            } else if (v >= 1 && v <= 5) {
+                cfg->forecast_days = (int)v;
+            } else {
+                warn_bad_value(p, val);
+            }
         } else if (strcmp(p, "format") == 0) {
             snprintf(cfg->format, sizeof cfg->format, "%s", val);
         } else {
