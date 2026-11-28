@@ -1565,7 +1565,8 @@ static void build_query(const char *path, const char *lat, const char *lon,
 struct weather {
     double temp, feels, humidity, wind, pressure, visibility, deg, sunrise, sunset;
     double clouds; /* cloud cover (%) */
-    int ok_hum, ok_wind, ok_pres, ok_vis, ok_deg, ok_clouds;
+    double tmax, tmin; /* today's high/low temperature */
+    int ok_hum, ok_wind, ok_pres, ok_vis, ok_deg, ok_clouds, ok_tmax, ok_tmin;
     char icon[16];
     char desc[128];
     char name[64];
@@ -1574,7 +1575,7 @@ struct weather {
     const char *wind_unit; /* "m/s" or "mph" */
     char feelbuf[32];
     char windbuf[32];
-    char wb[32], hbuf[16], pbuf[16], vbuf[16], cbuf[16];
+    char wb[32], hbuf[16], pbuf[16], vbuf[16], cbuf[16], tlbuf[32];
 };
 
 /* Resolve the location (from IP or config) into lat/lon buffers.
@@ -1638,6 +1639,11 @@ static void build_tooltip(const struct config *cfg, int fahrenheit, int use24,
         tl = append(tip, tip_sz, tl, "Cloud cover: ");
         tl = append(tip, tip_sz, tl, w->cbuf);
         tl = append(tip, tip_sz, tl, "%\n");
+    }
+    if (w->ok_tmax && w->ok_tmin) {
+        tl = append(tip, tip_sz, tl, "High/Low: ");
+        tl = append(tip, tip_sz, tl, w->tlbuf);
+        tl = append(tip, tip_sz, tl, "\n");
     }
     struct tm st = {0};
     if (w->sunrise > 0) {
@@ -1934,6 +1940,8 @@ static void do_fetch(const struct config *cfg, int fahrenheit, int use24,
     w.ok_vis = json_obj_num(root, "visibility", &w.visibility) == 0;
     w.ok_deg = json_obj_num(wind_obj, "deg", &w.deg) == 0;
     w.ok_clouds = json_obj_num(json_obj_get(root, "clouds"), "all", &w.clouds) == 0;
+    w.ok_tmax = json_obj_num(main, "temp_max", &w.tmax) == 0;
+    w.ok_tmin = json_obj_num(main, "temp_min", &w.tmin) == 0;
     json_obj_num(sys, "sunrise", &w.sunrise);
     json_obj_num(sys, "sunset", &w.sunset);
     const char *name_str = json_obj_str(root, "name");
@@ -1985,6 +1993,9 @@ static void do_fetch(const struct config *cfg, int fahrenheit, int use24,
         snprintf(w.vbuf, sizeof w.vbuf, "%.1f", w.visibility / 1000.0);
     if (w.ok_clouds && w.clouds >= 0 && w.clouds <= 100)
         snprintf(w.cbuf, sizeof w.cbuf, "%d", round_double(w.clouds));
+    if (w.ok_tmax && w.ok_tmin)
+        snprintf(w.tlbuf, sizeof w.tlbuf, "%d%s / %d%s",
+                 round_double(w.tmax), unit, round_double(w.tmin), unit);
 
     static char tip[8192];
     build_tooltip(cfg, fahrenheit, use24, lat, lon, &w, tip, sizeof tip);
