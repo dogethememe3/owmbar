@@ -9,6 +9,7 @@ owmbar \- weather display for waybar
 [\fB\-\-interval\fR SECONDS]
 [\fB\-\-forecast-date-format\fR FORMAT]
 [\fB\-\-no-forecast\fR]
+[\fB\-\-rain-chance\fR auto|always]
 [\fB\-\-c\fR | \fB\-\-config\fR PATH]
 [\fB\-\-lat\fR LAT]
 [\fB\-\-lon\fR LON]
@@ -84,6 +85,10 @@ strftime format of the forecast day header. Default: \fB%a %d/%m\fR.
 .TP
 .B \-\-no-forecast
 Do not show the forecast table.
+.TP
+.B \-\-rain-chance auto | always
+Show rain chance in every forecast cell (\fBalways\fB) or only when non-zero
+(\fBauto\fB, default).
 .TP
 .B \-\-c , \-\-config PATH
 Path of the configuration file.
