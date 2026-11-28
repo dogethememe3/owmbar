@@ -1255,43 +1255,37 @@ static void *dns_resolve_thread(void *arg)
     a->rc = -1; /* -1 = failed, 0 = resolved */
     if (getaddrinfo(a->host, a->port, &hints, a->res) == 0)
         a->rc = 0;
-    /* The caller owns `a` and frees it once the result is known. */
     return NULL;
 }
 
 static int resolve_host(const char *host, const char *port, struct addrinfo **res)
 {
-    struct {
+    /* Static argument: never freed, so the detached thread can never write
+     * to freed memory (it may still be running getaddrinfo when we time out).
+     * Safe because resolve_host is only called from the single-threaded main
+     * path. */
+    static struct {
         const char *host;
         const char *port;
         struct addrinfo **res;
         int rc; /* 2 = pending, 0 = resolved, -1 = failed */
-    } *a = malloc(sizeof *a);
-    if (!a)
-        return -1;
-    a->host = host;
-    a->port = port;
-    a->res = res;
-    a->rc = 2; /* 2 = pending, 0 = resolved, -1 = failed */
+    } a;
+    a.host = host;
+    a.port = port;
+    a.res = res;
+    a.rc = 2; /* 2 = pending, 0 = resolved, -1 = failed */
     pthread_t t;
-    if (pthread_create(&t, NULL, dns_resolve_thread, a) != 0) {
-        free(a);
+    if (pthread_create(&t, NULL, dns_resolve_thread, &a) != 0)
         return -1;
-    }
     pthread_detach(t);
     struct timespec ts = {0, 100 * 1000000}; /* 100 ms */
     for (int i = 0; i < TIMEOUT_S * 10; i++) {
         nanosleep(&ts, &ts);
-        if (a->rc == 0) {
-            free(a);
+        if (a.rc == 0)
             return 0;
-        }
-        if (a->rc == -1) {
-            free(a);
+        if (a.rc == -1)
             return -1;
-        }
     }
-    free(a);
     return -1; /* timed out */
 }
 
