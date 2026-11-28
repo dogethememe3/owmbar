@@ -1486,6 +1486,16 @@ static void fmt_time(const struct tm *tm, int use24, char *out, size_t n)
     }
 }
 
+/* Format a Unix timestamp as a local time string ("14:35" or "2:35 PM"). */
+static void fmt_unix(time_t ts, int use24, char *out, size_t n)
+{
+    struct tm tm;
+    if (!localtime_r(&ts, &tm))
+        out[0] = 0;
+    else
+        fmt_time(&tm, use24, out, n);
+}
+
 /* "01" (24h) or "1 AM" (12h) — hour only, for forecast row labels */
 static void fmt_hour(const struct tm *tm, int use24, char *out, size_t n)
 {
@@ -1724,19 +1734,14 @@ static void build_tooltip(const struct config *cfg, int fahrenheit, int use24,
         tl = append(tip, tip_sz, tl, w->tlbuf);
         tl = append(tip, tip_sz, tl, "\n");
     }
-    struct tm st = {0};
     if (cfg->show_sunrise && w->sunrise > 0) {
-        time_t st_time = (time_t)w->sunrise;
-        localtime_r(&st_time, &st);
-        fmt_time(&st, use24, tbuf, sizeof tbuf);
+        fmt_unix((time_t)w->sunrise, use24, tbuf, sizeof tbuf);
         tl = append(tip, tip_sz, tl, "Sunrise: ");
         tl = append(tip, tip_sz, tl, tbuf);
         tl = append(tip, tip_sz, tl, "\n");
     }
     if (cfg->show_sunset && w->sunset > 0) {
-        time_t st_time = (time_t)w->sunset;
-        localtime_r(&st_time, &st);
-        fmt_time(&st, use24, tbuf, sizeof tbuf);
+        fmt_unix((time_t)w->sunset, use24, tbuf, sizeof tbuf);
         tl = append(tip, tip_sz, tl, "Sunset: ");
         tl = append(tip, tip_sz, tl, tbuf);
         tl = append(tip, tip_sz, tl, "\n");
@@ -1871,18 +1876,11 @@ static void render_text(const struct config *cfg, int use24, const struct weathe
                         char *text, size_t text_sz)
 {
     if (cfg->format[0]) {
-        struct tm stm = {0};
         char sunbuf[16] = "", setbuf[16] = "";
-        if (w->sunrise > 0) {
-            time_t st_time = (time_t)w->sunrise;
-            localtime_r(&st_time, &stm);
-            fmt_time(&stm, use24, sunbuf, sizeof sunbuf);
-        }
-        if (w->sunset > 0) {
-            time_t st_time = (time_t)w->sunset;
-            localtime_r(&st_time, &stm);
-            fmt_time(&stm, use24, setbuf, sizeof setbuf);
-        }
+        if (w->sunrise > 0)
+            fmt_unix((time_t)w->sunrise, use24, sunbuf, sizeof sunbuf);
+        if (w->sunset > 0)
+            fmt_unix((time_t)w->sunset, use24, setbuf, sizeof setbuf);
         int x = 0;
         /* Append to text at position x; on truncation clamp x to the last
          * writable position and break out of the switch below. */
@@ -2477,6 +2475,17 @@ static void test_pad_left(void)
     CHECK(strcmp(buf, "hel") == 0);
 }
 
+static void test_fmt_unix(void)
+{
+    setenv("TZ", "UTC", 1);
+    tzset();
+    char buf[16];
+    fmt_unix(0, 1, buf, sizeof buf);
+    CHECK(strcmp(buf, "00:00") == 0);
+    fmt_unix(37235, 0, buf, sizeof buf); /* 1970-01-01 10:20 UTC */
+    CHECK(strcmp(buf, "10:20 AM") == 0);
+}
+
 static void test_bad_values(void)
 {
     const char *path = "/tmp/owmbar-test-config-bad";
@@ -2626,6 +2635,7 @@ int main(void)
     test_load_config();
     test_truncated_values();
     test_pad_left();
+    test_fmt_unix();
     test_dechunk();
     test_bad_values();
     test_warn_once_overflow();
