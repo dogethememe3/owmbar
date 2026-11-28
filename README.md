@@ -107,14 +107,31 @@ missing data renders empty. Empty value = default temperature/feels-like display
 ### `--forecast-date-format` / `forecast-date-format` (forecast day header)
 
 Any standard [strftime](https://man7.org/linux/man-pages/man3/strftime.3.html)
-directive may be used. Default: `%a %d/%m`. Available directives:
-`%a` abbreviated weekday name, `%A` full weekday name, `%b`/`%B` abbreviated/full
-month name, `%c` date and time in locale format, `%d` day of month (zero-padded),
-`%H` hour 24h (zero-padded), `%I` hour 12h (zero-padded), `%j` day of year,
-`%m` month (zero-padded), `%M` minute, `%p` AM/PM, `%S` second, `%U` week number
-(Sunday first), `%u` day of week (1=Mon), `%w` day of week (0=Sun), `%W` week
-number (Monday first), `%x` date in locale format, `%X` time in locale format,
-`%y` year without century, `%Y` year with century, `%%` literal percent.
+directive may be used. Default: `%a %d/%m`.
+
+| Directive | Meaning |
+|-----------|---------|
+| `%a`      | Abbreviated weekday name |
+| `%A`      | Full weekday name |
+| `%b`/`%B` | Abbreviated/full month name |
+| `%c`      | Date and time in locale format |
+| `%d`      | Day of month (zero-padded) |
+| `%H`      | Hour 24h (zero-padded) |
+| `%I`      | Hour 12h (zero-padded) |
+| `%j`      | Day of year |
+| `%m`      | Month (zero-padded) |
+| `%M`      | Minute |
+| `%p`      | AM/PM |
+| `%S`      | Second |
+| `%U`      | Week number (Sunday first) |
+| `%u`      | Day of week (1=Mon) |
+| `%w`      | Day of week (0=Sun) |
+| `%W`      | Week number (Monday first) |
+| `%x`      | Date in locale format |
+| `%X`      | Time in locale format |
+| `%y`      | Year without century |
+| `%Y`      | Year with century |
+| `%%`      | Literal percent |
 
 ## Output
 
