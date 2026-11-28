@@ -441,13 +441,22 @@ static int fetch_json(const char *host, const char *port, const char *path,
     int ok = n > 0 && (size_t)n < sizeof req && SSL_write(ssl, req, n) == n;
     if (ok) {
         size_t len = 0;
+        ssize_t r;
         while (len < MAX_RESP) {
-            ssize_t r = SSL_read(ssl, resp + len, MAX_RESP - len);
+            r = SSL_read(ssl, resp + len, MAX_RESP - len);
             if (r <= 0)
                 break;
             len += (size_t)r;
         }
         resp[len] = 0;
+        if (len == MAX_RESP || r < 0) {
+            /* The response was truncated: either the buffer filled up or the
+             * connection dropped mid-response. Treat it as a failure instead
+             * of parsing a partial body, which could otherwise be returned
+             * as success. */
+            free(resp);
+            return -1;
+        }
     }
     SSL_shutdown(ssl);
     SSL_free(ssl);
