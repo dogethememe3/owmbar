@@ -1353,13 +1353,17 @@ static void fmt_hour(const struct tm *tm, int use24, char *out, size_t n)
 }
 
 /*
- * Print an error JSON object.
+ * Print an error (JSON object, or plain text in --plain mode).
  *
  * waybar hides the module when the exec script exits nonzero, so even on
  * API failure we print an error text and exit 0 to keep it visible.
  */
-static void emit_error(const char *reason)
+static void emit_error(int plain, const char *reason)
 {
+    if (plain) {
+        fprintf(stderr, "owmbar: %s\n", reason);
+        return;
+    }
     char msg[128];
     snprintf(msg, sizeof msg, "owmbar: %s", reason);
     fputs("{", stdout);
@@ -1495,7 +1499,7 @@ static void do_fetch(const struct config *cfg, int fahrenheit, int use24,
     if (cfg->location_ip) {
         if (resolve_ip_location(lat, sizeof lat, lon, sizeof lon) != 0) {
             if (load_location_cache(config_path, lat, sizeof lat, lon, sizeof lon) != 0) {
-                emit_error("cannot resolve location from IP and no cached location");
+                emit_error(cfg->plain, "cannot resolve location from IP and no cached location");
                 return;
             }
         } else {
@@ -1530,7 +1534,7 @@ static void do_fetch(const struct config *cfg, int fahrenheit, int use24,
             sleep_seconds(status == 429 ? 60.0 : 5.0);
     }
     if (rc == -1) {
-        emit_error("cannot connect to api.openweathermap.org");
+        emit_error(cfg->plain, "cannot connect to api.openweathermap.org");
         return;
     }
     if (rc == -2) {
@@ -1542,7 +1546,7 @@ static void do_fetch(const struct config *cfg, int fahrenheit, int use24,
                      "bad response from OpenWeatherMap API (HTTP %d)", status);
         else
             snprintf(reason, sizeof reason, "bad response from OpenWeatherMap API");
-        emit_error(reason);
+        emit_error(cfg->plain, reason);
         free(body);
         return;
     }
@@ -1553,7 +1557,7 @@ static void do_fetch(const struct config *cfg, int fahrenheit, int use24,
     struct json_value *root = NULL;
     if (json_parse(body, strlen(body), &root) != 0 ||
         json_obj_num(root, "cod", &cod) != 0 || cod != 200) {
-        emit_error("bad response from OpenWeatherMap API");
+        emit_error(cfg->plain, "bad response from OpenWeatherMap API");
         json_free(root);
         free(body);
         return;
@@ -1567,7 +1571,7 @@ static void do_fetch(const struct config *cfg, int fahrenheit, int use24,
 
     if (json_obj_num(main, "temp", &temp) != 0 ||
         json_obj_num(main, "feels_like", &feels) != 0) {
-        emit_error("bad response from OpenWeatherMap API");
+        emit_error(cfg->plain, "bad response from OpenWeatherMap API");
         json_free(root);
         free(body);
         return;
@@ -2019,7 +2023,7 @@ int main(int argc, char **argv)
     } else {
         const char *home = getenv("HOME");
         if (!home) {
-            emit_error("no HOME set");
+            emit_error(plain > 0, "no HOME set");
             return 0;
         }
         const char *xdg = getenv("XDG_CONFIG_HOME");
@@ -2030,7 +2034,7 @@ int main(int argc, char **argv)
     }
 
     if (ensure_config(path) != 0) {
-        emit_error("cannot create config directory or file");
+        emit_error(plain > 0, "cannot create config directory or file");
         return 0;
     }
 
@@ -2074,7 +2078,7 @@ int main(int argc, char **argv)
         double eff_interval = (interval >= 0) ? interval
                             : (reason == NULL) ? cfg.interval : 3600.0;
         if (reason) {
-            emit_error(reason);
+            emit_error(plain > 0, reason);
         } else {
             int eff_fahrenheit = (fahrenheit >= 0) ? fahrenheit : cfg.fahrenheit;
             int eff_use24 = (use24 >= 0) ? use24 : cfg.use24;
