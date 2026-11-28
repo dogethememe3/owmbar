@@ -453,24 +453,26 @@ static int fetch_json(const char *host, const char *port, const char *path,
     SSL_free(ssl);
     close(fd);
 
-    if (ok && strncmp(resp, "HTTP/1.1 200", 12) == 0) {
-        const char *b = strstr(resp, "\r\n\r\n");
-        if (b) {
-            *body = strdup(b + 4);
-            if (!*body) {
+    /* Parse the status line generically so HTTP/1.0 and HTTP/1.1 responses
+     * are both recognized. */
+    int code = 0;
+    if (ok && sscanf(resp, "HTTP/%*d.%*d %d", &code) == 1) {
+        if (code == 200) {
+            const char *b = strstr(resp, "\r\n\r\n");
+            if (b) {
+                *body = strdup(b + 4);
+                if (!*body) {
+                    free(resp);
+                    return -1;
+                }
                 free(resp);
-                return -1;
+                return 0;
             }
-            free(resp);
-            return 0;
-        }
-    }
-    /* Record the status code on every non-200 response so retries don't
-     * act on a stale code from a previous attempt. */
-    if (ok && status) {
-        int code = 0;
-        if (sscanf(resp, "HTTP/1.1 %d", &code) == 1)
+        } else if (status) {
+            /* Record the status code on every non-200 response so retries
+             * don't act on a stale code from a previous attempt. */
             *status = code;
+        }
     }
     free(resp);
     return ok ? -2 : -1;
