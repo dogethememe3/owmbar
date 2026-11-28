@@ -700,13 +700,19 @@ static int json_parse_number(const char **p, const char *end, double *out)
     return 0;
 }
 
+/* Maximum nesting depth accepted by the JSON parser. */
+#define JSON_MAX_DEPTH 64
+
 /*
  * Parse a JSON value starting at *p (after skipping whitespace); advances *p
  * past it and sets *out to the malloc'd value. Returns 0 on success, -1 on
  * malformed input (and frees any partial allocation).
  */
-static int json_parse_value(const char **p, const char *end, struct json_value **out)
+static int json_parse_value(const char **p, const char *end, struct json_value **out,
+                            int depth)
 {
+    if (depth > JSON_MAX_DEPTH)
+        return -1;
     json_skip_ws(p, end);
     const char *s = *p;
     if (s >= end)
@@ -743,7 +749,7 @@ static int json_parse_value(const char **p, const char *end, struct json_value *
                 }
                 s++;
                 struct json_value *val = NULL;
-                if (json_parse_value(&s, end, &val) != 0) {
+                if (json_parse_value(&s, end, &val, depth + 1) != 0) {
                     free(key);
                     break;
                 }
@@ -788,7 +794,7 @@ static int json_parse_value(const char **p, const char *end, struct json_value *
             for (;;) {
                 json_skip_ws(&s, end);
                 struct json_value *item = NULL;
-                if (json_parse_value(&s, end, &item) != 0)
+                if (json_parse_value(&s, end, &item, depth + 1) != 0)
                     break;
                 struct json_value **ni = realloc(v->items, (v->nitems + 1) * sizeof *v->items);
                 if (!ni) {
@@ -872,7 +878,7 @@ static int json_parse(const char *s, size_t len, struct json_value **out)
 {
     const char *end = s + len;
     struct json_value *v = NULL;
-    if (json_parse_value(&s, end, &v) != 0)
+    if (json_parse_value(&s, end, &v, 0) != 0)
         return -1;
     json_skip_ws(&s, end);
     if (s != end) {
@@ -2043,6 +2049,27 @@ static void test_json_parse(void)
     CHECK(json_parse("not json", 8, &v) != 0);
     CHECK(json_parse("{\"a\":}", 7, &v) != 0);
     CHECK(json_parse("", 0, &v) != 0);
+
+    /* Nesting depth cap: 64 levels parse, 65 levels fail. */
+    char buf[256];
+    for (int i = 0; i < 64; i++)
+        buf[i] = '[';
+    buf[64] = '1';
+    for (int i = 0; i < 64; i++)
+        buf[65 + i] = ']';
+    buf[129] = 0;
+    CHECK(json_parse(buf, 129, &v) == 0);
+    if (v) {
+        json_free(v);
+        v = NULL;
+    }
+    for (int i = 0; i < 65; i++)
+        buf[i] = '[';
+    buf[65] = '1';
+    for (int i = 0; i < 65; i++)
+        buf[66 + i] = ']';
+    buf[132] = 0;
+    CHECK(json_parse(buf, 132, &v) != 0);
 }
 
 static void test_is_number(void)
