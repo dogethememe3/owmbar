@@ -1129,9 +1129,14 @@ static int json_obj_num(const struct json_value *v, const char *key, double *out
     return 0;
 }
 
-/* round to nearest int (half away from zero) */
+/* round to nearest int (half away from zero); clamp out-of-range values so
+ * a corrupted API response cannot cause undefined behavior */
 static int round_double(double v)
 {
+    if (v > (double)INT_MAX)
+        return INT_MAX;
+    if (v < (double)INT_MIN)
+        return INT_MIN;
     return (int)(v + (v >= 0 ? 0.5 : -0.5));
 }
 
@@ -1297,6 +1302,11 @@ static int fetch_forecast(const char *host, const char *port, const char *path,
             const struct json_value *el = list->items[e];
             double dt, temp;
             if (json_obj_num(el, "dt", &dt) != 0)
+                continue;
+            /* The parser only rejects non-finite numbers; reject out-of-range
+             * timestamps too, since casting them to time_t is undefined
+             * behavior. */
+            if (dt < 0 || dt > 4102444800.0) /* year 2100 */
                 continue;
             time_t ts = (time_t)dt;
             struct tm tmt;
@@ -2361,6 +2371,12 @@ static void test_json_parse(void)
         json_free(v);
         v = NULL;
     }
+
+    /* Out-of-range numbers clamp instead of undefined behavior. */
+    CHECK(round_double(1e308) == INT_MAX);
+    CHECK(round_double(-1e308) == INT_MIN);
+    CHECK(round_double(1.5) == 2);
+    CHECK(round_double(-1.5) == -2);
 
     /* Nesting depth cap: 64 levels parse, 65 levels fail. */
     char buf[256];
