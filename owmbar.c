@@ -2177,7 +2177,7 @@ int main(int argc, char **argv)
                 return need_arg("--interval");
             interval = atof(argv[i + 1]);
             if (!isfinite(interval) || !(interval > 0) || interval > 86400.0) {
-                fprintf(stderr, "owmbar: --interval must be between 1 and 86400\n");
+                fprintf(stderr, "owmbar: --interval must be between 0 and 86400\n");
                 return 1;
             }
             i++;
