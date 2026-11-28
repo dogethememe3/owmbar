@@ -106,6 +106,7 @@ static void usage(void)
             "  --lat LAT                      latitude (requires --lon; overrides config)\n"
             "  --lon LON                      longitude (requires --lat; overrides config)\n"
             "  --forecast-date-format FORMAT  strftime format of the forecast day header\n"
+            "  --format FORMAT              custom one-line format (wttr.in-style, e.g. %%c %%t)\n"
             "  --no-forecast                do not show the forecast table\n"
             "  --rain-chance auto|always      always show rain chance in the forecast table\n"
             "  --once                         fetch once and exit\n"
@@ -131,6 +132,7 @@ struct config {
     int forecast_days; /* days shown in the forecast table (default 0 = all) */
     int rain_chance_always; /* 1 = always show rain chance in forecast cells */
     int no_forecast;   /* 1 = do not show the forecast table */
+    char format[128];  /* custom one-line format (wttr.in-style); empty = default */
 };
 
 static int load_config(const char *path, struct config *cfg)
@@ -211,6 +213,8 @@ static int load_config(const char *path, struct config *cfg)
                 cfg->no_forecast = 1;
             else if (v >= 1 && v <= 5)
                 cfg->forecast_days = v;
+        } else if (strcmp(p, "format") == 0) {
+            snprintf(cfg->format, sizeof cfg->format, "%s", val);
         } else {
             fprintf(stderr, "owmbar: unknown config key: %s\n", p);
         }
@@ -255,7 +259,8 @@ static int ensure_config(const char *path)
         "# time-format=24|12\n"
         "# lang=<code>  # language for API descriptions (default: system locale)\n"
         "# interval=3600\n"
-        "# forecast-days=1-5 (0 = no forecast)\n";
+        "# forecast-days=1-5 (0 = no forecast)\n"
+        "# format=%c %t\n";
     if (write(fd, tmpl, sizeof tmpl - 1) < 0) {
         close(fd);
         return -1;
@@ -1591,8 +1596,75 @@ static void do_fetch(const struct config *cfg, int fahrenheit, int use24,
         tl = append(tip, sizeof tip, tl, "</span>");
     }
 
+    /* Render custom one-line format (wttr.in-style placeholders). */
+    char text[1024] = "";
+    if (cfg->format[0]) {
+        struct tm stm = {0};
+        char sunbuf[16] = "", setbuf[16] = "";
+        if (sunrise > 0) {
+            time_t st_time = (time_t)sunrise;
+            localtime_r(&st_time, &stm);
+            fmt_time(&stm, use24, sunbuf, sizeof sunbuf);
+        }
+        if (sunset > 0) {
+            time_t st_time = (time_t)sunset;
+            localtime_r(&st_time, &stm);
+            fmt_time(&stm, use24, setbuf, sizeof setbuf);
+        }
+        int x = 0;
+        for (const char *p = cfg->format; *p && x < (int)sizeof text - 1; p++) {
+            if (*p == '%' && p[1]) {
+                switch (p[1]) {
+                case 'c':
+                    x += snprintf(text + x, sizeof text - x, "%s", owm_lookup(icon)->icon);
+                    break;
+                case 'C':
+                    x += snprintf(text + x, sizeof text - x, "%s", desc[0] ? desc : "");
+                    break;
+                case 't':
+                    x += snprintf(text + x, sizeof text - x, "%d%s", t, unit);
+                    break;
+                case 'f':
+                    x += snprintf(text + x, sizeof text - x, "%s", feelbuf);
+                    break;
+                case 'h':
+                    if (ok_hum && humidity >= 0 && humidity <= 100)
+                        x += snprintf(text + x, sizeof text - x, "%d%%", (int)humidity);
+                    break;
+                case 'w':
+                    if (ok_wind && wind > 0)
+                        x += snprintf(text + x, sizeof text - x, "%s", wb);
+                    break;
+                case 'P':
+                    if (ok_pres && pressure > 0)
+                        x += snprintf(text + x, sizeof text - x, "%d hPa", (int)pressure);
+                    break;
+                case 'l':
+                    x += snprintf(text + x, sizeof text - x, "%s", name[0] ? name : "");
+                    break;
+                case 'S':
+                    x += snprintf(text + x, sizeof text - x, "%s", sunbuf);
+                    break;
+                case 's':
+                    x += snprintf(text + x, sizeof text - x, "%s", setbuf);
+                    break;
+                default:
+                    x += snprintf(text + x, sizeof text - x, "%%%c", p[1]);
+                    break;
+                }
+                p++;
+            } else {
+                text[x++] = *p;
+            }
+        }
+        text[x] = 0;
+    }
+
     fputs("{\"text\":\"", stdout);
-    printf("%d%s/%d%s", t, unit, f, unit);
+    if (cfg->format[0])
+        print_json_escaped(text);
+    else
+        printf("%d%s/%d%s", t, unit, f, unit);
     fputs("\",\"alt\":\"", stdout);
     fputs(owm_lookup(icon)->word, stdout);
     fputs("\",\"feels_like\":\"", stdout);
@@ -1614,6 +1686,7 @@ int main(int argc, char **argv)
     int use24 = -1, fahrenheit = -1, rain_chance_always = -1, no_forecast = -1, once = 0;
     double interval = -1.0;
     char forecast_date_format[64] = "";
+    char format[128] = "";
     char cli_lat[32] = "";
     char cli_lon[32] = "";
     char cli_lang[8] = "";
@@ -1672,6 +1745,11 @@ int main(int argc, char **argv)
             if (i + 1 >= argc)
                 return 1;
             snprintf(forecast_date_format, sizeof forecast_date_format, "%s", argv[i + 1]);
+            i++;
+        } else if (!strcmp(argv[i], "--format")) {
+            if (i + 1 >= argc)
+                return 1;
+            snprintf(format, sizeof format, "%s", argv[i + 1]);
             i++;
         } else if (!strcmp(argv[i], "--rain-chance")) {
             if (i + 1 >= argc)
@@ -1784,6 +1862,8 @@ int main(int argc, char **argv)
             int eff_use24 = (use24 >= 0) ? use24 : cfg.use24;
             if (forecast_date_format[0])
                 snprintf(cfg.forecast_date_format, sizeof cfg.forecast_date_format, "%s", forecast_date_format);
+            if (format[0])
+                snprintf(cfg.format, sizeof cfg.format, "%s", format);
             do_fetch(&cfg, eff_fahrenheit, eff_use24, path);
         }
         if (once)

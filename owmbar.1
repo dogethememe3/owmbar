@@ -8,6 +8,7 @@ owmbar \- weather display for waybar
 [\fB\-\-lang\fR CODE]
 [\fB\-\-interval\fR SECONDS]
 [\fB\-\-forecast-date-format\fR FORMAT]
+[\fB\-\-format\fR FORMAT]
 [\fB\-\-no-forecast\fR]
 [\fB\-\-rain-chance\fR auto|always]
 [\fB\-\-c\fR | \fB\-\-config\fR PATH]
@@ -82,6 +83,14 @@ The value must be positive.
 .TP
 .B \-\-forecast-date-format FORMAT
 strftime format of the forecast day header. Default: \fB%a %d/%m\fR.
+.TP
+.B \-\-format FORMAT
+Custom one-line format using wttr.in-style placeholders. Supported
+placeholders: \fB%c\fB (icon), \fB%C\fB (condition text), \fB%t\fB (temperature),
+\fB%f\fB (feels-like temperature), \fB%h\fB (humidity), \fB%w\fB (wind),
+\fB%P\fB (pressure), \fB%l\fB (location), \fB%S\fB/\fB%s\fB (sunrise/sunset).
+Unknown placeholders are kept as-is, missing data renders empty.
+Default: temperature/feels-like display (no format).
 .TP
 .B \-\-no-forecast
 Do not show the forecast table.
@@ -158,6 +167,10 @@ Number of days shown in the tooltip forecast table (\fB1\fB to \fB5\fB);
 .B rain-chance
 \fBauto\fB (default) or \fBalways\fB. Show rain chance in every forecast cell,
 or only when non-zero.
+.TP
+.B format
+Custom one-line format using wttr.in-style placeholders (e.g. \fB%c %t\fB).
+Empty (default) renders the standard temperature/feels-like display.
 .PP
 The configuration file defaults to \fB~/.config/owmbar/config\fB; set
 \fBXDG_CONFIG_HOME\fB to use a different directory. With \fBlocation=ip\fB,
