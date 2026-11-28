@@ -81,7 +81,7 @@ Language code for the API descriptions (e.g. \fBde\fB, \fBfr\fB). Overrides the
 .TP
 .B \-\-interval SECONDS
 Refresh interval in seconds. Default: \fB3600\fR.
-The value must be positive.
+The value must be positive and at most 86400 seconds (1 day).
 .TP
 .B \-\-forecast-date-format FORMAT
 strftime format of the forecast day header. Default: \fB%a %d/%m\fR.
@@ -163,7 +163,8 @@ English. The CSS class is derived from the icon code and does not change with
 the language.
 .TP
 .B interval
-Refresh interval in seconds. Default: \fB3600\fB. Must be positive.
+Refresh interval in seconds. Default: \fB3600\fB. Must be positive and at most
+86400 seconds (1 day).
 .TP
 .B forecast-date-format
 strftime format of the forecast day header (day name and date).

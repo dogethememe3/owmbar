@@ -30,7 +30,7 @@ config file (empty `api_key`, `location=ip`) are created automatically.
 | `units`      | `celsius` | `celsius` or `fahrenheit` temperature units |
 | `time-format`| `24`      | `24` or `12` hour time in the tooltip (AM/PM markers follow the system locale) |
 | `lang`       | system locale | Language for API descriptions (e.g. `de`, `fr`); defaults to the system locale (`LC_ALL`/`LANG`) |
-| `interval`   | `3600`    | Refresh interval in seconds |
+| `interval`   | `3600`    | Refresh interval in seconds (max 86400) |
 | `forecast-date-format` | `%a %d/%m` | Format of the forecast day header (strftime) |
 | `forecast-days`  | all       | Number of days shown in the tooltip forecast table (`0` hides it, 1–5); default shows all available days |
 | `rain-chance`    | `auto`    | `auto` (default) or `always`; show rain chance in all forecast cells |

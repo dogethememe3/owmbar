@@ -216,7 +216,7 @@ static int load_config(const char *path, struct config *cfg)
             /* "auto" is the default; other values ignored */
         } else if (strcmp(p, "interval") == 0) {
             double v = atof(val);
-            if (v > 0)
+            if (isfinite(v) && v > 0 && v <= 86400.0)
                 cfg->interval = v;
         } else if (strcmp(p, "forecast-date-format") == 0) {
             snprintf(cfg->forecast_date_format, sizeof cfg->forecast_date_format, "%s", val);
@@ -1858,8 +1858,8 @@ int main(int argc, char **argv)
             if (i + 1 >= argc)
                 return 1;
             interval = atof(argv[i + 1]);
-            if (!(interval > 0)) {
-                fprintf(stderr, "owmbar: --interval must be positive\n");
+            if (!isfinite(interval) || !(interval > 0) || interval > 86400.0) {
+                fprintf(stderr, "owmbar: --interval must be between 1 and 86400\n");
                 return 1;
             }
             i++;
