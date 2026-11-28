@@ -4,7 +4,7 @@
  * one line of JSON suitable for waybar custom-script modules:
  *
 *   {"text":"18°C/16°C","alt":"light_rain","class":"weather-light_rain",
-*    "tooltip":"<b>Light rain in the city</b>\nWind: 3.2 m/s from 180°\nHumidity: 64%\nPressure: 1013 hPa\nVisibility: 9.5 km\nSunrise: 07:12\nSunset: 16:45\nLast updated: 14/11 14:35\n<span font_family='monospace'>\n        <b>Fri 14/11</b> <b>Sat 15/11</b> <b>Sun 16/11</b>\n01     18°C 🌦️   17°C ☁️   17°C ☁️ \n04     17°C 🌦️   17°C ☁️   18°C ☀️ \n</span>"}
+*    "tooltip":"<b>Light rain in the city</b>\nWind: 3.2 m/s from S\nHumidity: 64%\nPressure: 1013 hPa\nVisibility: 9.5 km\nSunrise: 07:12\nSunset: 16:45\nLast updated: 14/11 14:35\n<span font_family='monospace'>\n        <b>Fri 14/11</b> <b>Sat 15/11</b> <b>Sun 16/11</b>\n01     18°C 🌦️   17°C ☁️   17°C ☁️ \n04     17°C 🌦️   17°C ☁️   18°C ☀️ \n</span>"}
  *
  * The API key and location come from a config file (KEY=VALUE lines):
  *
@@ -86,6 +86,12 @@ static const struct owm *owm_lookup(const char *code)
     }
     return &owm_fallback;
 }
+
+/* Compass points for wind direction */
+static const char *compass[16] = {
+    "N", "NNE", "NE", "ENE", "E", "ESE", "SE", "SSE",
+    "S", "SSW", "SW", "WSW", "W", "WNW", "NW", "NNW"
+};
 
 static void usage(void)
 {
@@ -1440,8 +1446,8 @@ static void do_fetch(const struct config *cfg, int fahrenheit, int use24,
     int tl = 0;
     char wb[32], hbuf[16], pbuf[16], vbuf[16];
     if (ok_wind && wind > 0)
-        snprintf(wb, sizeof wb, ok_deg ? "%.1f %s from %.0f°" : "%.1f %s",
-                 wind, wind_unit, deg);
+        snprintf(wb, sizeof wb, ok_deg ? "%.1f %s from %s" : "%.1f %s",
+                 wind, wind_unit, compass[(int)((deg + 11.25) / 22.5) % 16]);
     if (ok_hum && humidity >= 0 && humidity <= 100)
         snprintf(hbuf, sizeof hbuf, "%d", (int)humidity);
 
