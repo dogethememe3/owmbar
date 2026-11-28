@@ -4,7 +4,7 @@
  * one line of JSON suitable for waybar custom-script modules:
  *
 *   {"text":"18°C/16°C","alt":"light_rain","class":"weather-light_rain",
-*    "tooltip":"<b>Light rain in the city</b>\nWind: 3.2 m/s from S\nHumidity: 64%\nPressure: 1013 hPa\nVisibility: 9.5 km\nSunrise: 07:12\nSunset: 16:45\nLast updated: 14/11 14:35\n<span font_family='monospace'>\n        <b>Fri 14/11</b> <b>Sat 15/11</b> <b>Sun 16/11</b>\n01     18°C 🌦️   17°C ☁️   17°C ☁️ \n04     17°C 🌦️   17°C ☁️   18°C ☀️ \n</span>"}
+*    "tooltip":"<b>Light rain in the city</b>\nWind: 3.2 m/s from S\nHumidity: 64%\nPressure: 1013 hPa\nVisibility: 9.5 km\nSunrise: 07:12\nSunset: 16:45\nLast updated: 14/11 14:35\n<span font_family='monospace'>\n        <b>Fri 14/11</b> <b>Sat 15/11</b> <b>Sun 16/11</b>\n01     18°C 🌦️   17°C ☁️   17°C ☁️ \n04     17°C 🌦️   17°C ☁️   18°C ☀️ </span>"}
  *
  * The API key and location come from a config file (KEY=VALUE lines):
  *
@@ -1576,6 +1576,8 @@ static void do_fetch(const struct config *cfg, int fahrenheit, int use24,
         }
         tl = append(tip, sizeof tip, tl, "\n");
         for (int b = 0; b < nrows; b++) {
+            if (b > 0)
+                tl = append(tip, sizeof tip, tl, "\n");
             pad_left(pad, sizeof pad, label[b], lblw);
             tl = append(tip, sizeof tip, tl, pad);
             tl = append(tip, sizeof tip, tl, " ");
@@ -1585,7 +1587,6 @@ static void do_fetch(const struct config *cfg, int fahrenheit, int use24,
                 pad_left(pad, sizeof pad, cell[d][b], colw[d]);
                 tl = append(tip, sizeof tip, tl, pad);
             }
-            tl = append(tip, sizeof tip, tl, "\n");
         }
         tl = append(tip, sizeof tip, tl, "</span>");
     }
