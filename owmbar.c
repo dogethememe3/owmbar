@@ -1746,7 +1746,7 @@ int main(int argc, char **argv)
             if (i + 1 >= argc)
                 return 1;
             interval = atof(argv[i + 1]);
-            if (interval <= 0) {
+            if (!(interval > 0)) {
                 fprintf(stderr, "owmbar: --interval must be positive\n");
                 return 1;
             }
