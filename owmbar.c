@@ -1436,13 +1436,15 @@ static int dns_gen = 0; /* generation of the in-flight lookup */
 static struct addrinfo *dns_res = NULL;
 static int dns_rc = 2; /* 2 = pending, 0 = resolved, -1 = failed */
 
+struct dns_args {
+    const char *host;
+    const char *port;
+    int gen; /* generation of this lookup */
+};
+
 static void *dns_resolve_thread(void *arg)
 {
-    struct {
-        const char *host;
-        const char *port;
-        int gen; /* generation of the lookup this thread belongs to */
-    } *a = arg;
+    struct dns_args *a = arg;
     struct addrinfo hints = {0};
     hints.ai_family = AF_UNSPEC;
     hints.ai_socktype = SOCK_STREAM;
@@ -1474,11 +1476,7 @@ static int resolve_host(const char *host, const char *port, struct addrinfo **re
      * to freed memory (it may still be running getaddrinfo when we time out).
      * Safe because resolve_host is only called from the single-threaded main
      * path. */
-    static struct {
-        const char *host;
-        const char *port;
-        int gen; /* generation of this lookup */
-    } a;
+    static struct dns_args a;
     freeaddrinfo(dns_res); /* free result leaked by a timed-out lookup */
     dns_res = NULL;
     a.host = host;
