@@ -9,6 +9,7 @@ owmbar \- weather display for waybar
 [\fB\-\-interval\fR SECONDS]
 [\fB\-\-forecast-date-format\fR FORMAT]
 [\fB\-\-format\fR FORMAT]
+[\fB\-\-plain\fR]
 [\fB\-\-no-forecast\fR]
 [\fB\-\-rain-chance\fR auto|always]
 [\fB\-\-c\fR | \fB\-\-config\fR PATH]
@@ -91,6 +92,10 @@ placeholders: \fB%c\fB (icon), \fB%C\fB (condition text), \fB%t\fB (temperature)
 \fB%P\fB (pressure), \fB%l\fB (location), \fB%S\fB/\fB%s\fB (sunrise/sunset).
 Unknown placeholders are kept as-is, missing data renders empty.
 Default: temperature/feels-like display (no format).
+.TP
+.B \-\-plain
+Print plain text instead of JSON. The text is rendered from the custom
+format if set, otherwise the standard temperature/feels-like display.
 .TP
 .B \-\-no-forecast
 Do not show the forecast table.

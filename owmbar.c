@@ -107,6 +107,7 @@ static void usage(void)
             "  --lon LON                      longitude (requires --lat; overrides config)\n"
             "  --forecast-date-format FORMAT  strftime format of the forecast day header\n"
             "  --format FORMAT              custom one-line format (wttr.in-style, e.g. %%c %%t)\n"
+            "  --plain                        print plain text instead of JSON\n"
             "  --no-forecast                do not show the forecast table\n"
             "  --rain-chance auto|always      always show rain chance in the forecast table\n"
             "  --once                         fetch once and exit\n"
@@ -133,6 +134,7 @@ struct config {
     int rain_chance_always; /* 1 = always show rain chance in forecast cells */
     int no_forecast;   /* 1 = do not show the forecast table */
     char format[128];  /* custom one-line format (wttr.in-style); empty = default */
+    int plain;         /* 1 = print plain text instead of JSON */
 };
 
 static int load_config(const char *path, struct config *cfg)
@@ -1658,13 +1660,19 @@ static void do_fetch(const struct config *cfg, int fahrenheit, int use24,
             }
         }
         text[x] = 0;
+    } else {
+        snprintf(text, sizeof text, "%d%s/%d%s", t, unit, f, unit);
+    }
+
+    if (cfg->plain) {
+        printf("%s\n", text);
+        fflush(stdout);
+        free(body);
+        return;
     }
 
     fputs("{\"text\":\"", stdout);
-    if (cfg->format[0])
-        print_json_escaped(text);
-    else
-        printf("%d%s/%d%s", t, unit, f, unit);
+    print_json_escaped(text);
     fputs("\",\"alt\":\"", stdout);
     fputs(owm_lookup(icon)->word, stdout);
     fputs("\",\"feels_like\":\"", stdout);
@@ -1683,7 +1691,7 @@ static void do_fetch(const struct config *cfg, int fahrenheit, int use24,
 int main(int argc, char **argv)
 {
     /* -1 = not set on the command line (fall back to the config file) */
-    int use24 = -1, fahrenheit = -1, rain_chance_always = -1, no_forecast = -1, once = 0;
+    int use24 = -1, fahrenheit = -1, rain_chance_always = -1, no_forecast = -1, plain = -1, once = 0;
     double interval = -1.0;
     char forecast_date_format[64] = "";
     char format[128] = "";
@@ -1766,6 +1774,8 @@ int main(int argc, char **argv)
             }
         } else if (!strcmp(argv[i], "--no-forecast")) {
             no_forecast = 1;
+        } else if (!strcmp(argv[i], "--plain")) {
+            plain = 1;
         } else if (!strcmp(argv[i], "--lat")) {
             if (i + 1 >= argc)
                 return 1;
@@ -1846,6 +1856,8 @@ int main(int argc, char **argv)
                 cfg.rain_chance_always = rain_chance_always;
             if (no_forecast >= 0)
                 cfg.no_forecast = no_forecast;
+            if (plain >= 0)
+                cfg.plain = plain;
         }
         if (!reason && !cfg.location_ip) {
             if (!cfg.have_lat || !is_number(cfg.lat))
