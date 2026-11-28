@@ -31,7 +31,9 @@ JSON per refresh, suitable for waybar custom-script modules:
 .RE
 .PP
 The bar text contains the temperature only; the weather icon is rendered as a separate element ({icon}, resolved from format-icons via the alt value); the tooltip
-contains the description, wind, humidity, city, last update time, and a 5-day forecast rendered as a horizontal table: one
+contains the description (with the city name), wind, humidity, pressure,
+visibility, sunrise, sunset, last update time, and a 5-day forecast rendered
+as a horizontal table: one
 column per day (with the day name and date as the header) and one row per
 3-hour block (with the time as the label), each cell holding the temperature and weather icon (and rain chance when non-zero),
 wrapped in a monospace font so the columns stay aligned. The \fBfeels_like\fR and \fBwind\fR keys carry the
