@@ -96,7 +96,7 @@ static void usage(void)
             "  --time-format 24|12            24-hour (default) or 12-hour time\n"
             "  --lang CODE                    API language code (e.g. de, fr); defaults to system locale\n"
             "  --interval SECONDS             refresh interval in seconds (default: 3600)\n"
-            "  --config PATH                  config file (default: ~/.config/owmbar/config)\n"
+            "  -c, --config PATH            config file (default: ~/.config/owmbar/config)\n"
             "  --lat LAT                      latitude (requires --lon; overrides config)\n"
             "  --lon LON                      longitude (requires --lat; overrides config)\n"
             "  --forecast-date-format FORMAT  strftime format of the forecast day header\n"
@@ -1609,7 +1609,7 @@ int main(int argc, char **argv)
                 return 1;
             snprintf(cli_lang, sizeof cli_lang, "%s", argv[i + 1]);
             i++;
-        } else if (!strcmp(argv[i], "--config")) {
+        } else if (!strcmp(argv[i], "-c") || !strcmp(argv[i], "--config")) {
             if (i + 1 >= argc)
                 return 1;
             config_path = argv[++i];
