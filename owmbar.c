@@ -1363,8 +1363,7 @@ static void fmt_12h(const struct tm *tm, int *hour_out, char *ampm, size_t ampm_
     int h = tm->tm_hour % 12;
     if (h == 0)
         h = 12;
-    strftime(ampm, ampm_n, "%p", tm);
-    if (!ampm[0])
+    if (strftime(ampm, ampm_n, "%p", tm) == 0 || !ampm[0])
         snprintf(ampm, ampm_n, "%s", tm->tm_hour >= 12 ? "PM" : "AM");
     *hour_out = h;
 }
