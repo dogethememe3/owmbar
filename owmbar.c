@@ -1184,6 +1184,8 @@ struct forecast_block {
     double temp;
     double pop; /* probability of precipitation (0-1) */
     double pod; /* precipitation amount (mm) */
+    double gust; /* wind gust speed */
+    int ok_gust;
     char icon[16];
 };
 
@@ -1280,6 +1282,8 @@ static int fetch_forecast(const char *host, const char *port, const char *path,
                 json_obj_num(el, "pop", &blk->pop);
                 blk->pod = 0;
                 json_obj_num(el, "pod", &blk->pod);
+                blk->gust = 0;
+                blk->ok_gust = json_obj_num(json_obj_get(el, "wind"), "gust", &blk->gust) == 0;
                 snprintf(blk->icon, sizeof blk->icon, "%s", icon ? icon : "");
                 all[i].nblocks++;
             }
@@ -1708,7 +1712,7 @@ static void build_tooltip(const struct config *cfg, int fahrenheit, int use24,
     if (ndays > 0) {
         /* Horizontal table: one column per day, one row per 3-hour step. */
         char header[5][64];
-        char cell[5][8][32];
+        char cell[5][8][64];
         char label[8][36];
         int colw[5];
         int nrows = days[0].nblocks;
@@ -1731,7 +1735,7 @@ static void build_tooltip(const struct config *cfg, int fahrenheit, int use24,
             for (int b = 0; b < nrows; b++) {
                 if (b < days[d].nblocks) {
                     const struct forecast_block *blk = &days[d].blocks[b];
-                    char rain[8] = "", precip[16] = "";
+                    char rain[8] = "", precip[16] = "", gust[16] = "";
                     if (blk->pop > 0 || cfg->rain_chance_always)
                         snprintf(rain, sizeof rain, " %d%%",
                                  (int)(blk->pop * 100.0 + 0.5));
@@ -1742,9 +1746,11 @@ static void build_tooltip(const struct config *cfg, int fahrenheit, int use24,
                             snprintf(precip, sizeof precip, " %dmm",
                                      (int)(blk->pod + 0.5));
                     }
-                    snprintf(cell[d][b], sizeof cell[d][b], "%4d%s %s%s%s",
+                    if (blk->ok_gust)
+                        snprintf(gust, sizeof gust, " %.1f %s", blk->gust, w->wind_unit);
+                    snprintf(cell[d][b], sizeof cell[d][b], "%4d%s %s%s%s%s",
                              round_double(blk->temp), w->unit,
-                             owm_lookup(blk->icon)->icon, rain, precip);
+                             owm_lookup(blk->icon)->icon, rain, precip, gust);
                 } else
                     cell[d][b][0] = 0;
                 if ((int)utf8_charlen(cell[d][b]) > colw[d])
