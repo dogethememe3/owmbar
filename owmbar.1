@@ -114,6 +114,11 @@ Do not show the forecast table.
 .B \-\-no-tooltip
 Do not show the tooltip (and skip fetching the forecast).
 .TP
+.B \-\-tooltip-order LIST
+Comma-separated list of tooltip fields in display order (e.g. \fBwind,humidity,pressure\fB).
+Unlisted fields are hidden; empty hides all measurement lines.
+Default: all fields (\fBwind,humidity,pressure,visibility,cloud-cover,high-low,sunrise,sunset\fB).
+.TP
 .B \-\-once
 Fetch once and exit.
 .TP
@@ -200,29 +205,10 @@ or only when non-zero.
 Custom one-line format using wttr.in-style placeholders (e.g. \fB%c %t\fB).
 Empty (default) renders the standard temperature/feels-like display.
 .TP
-.B tooltip-wind
-Show wind in the tooltip (\fB1\fB = show, default; \fB0\fB hides it).
-.TP
-.B tooltip-humidity
-Show humidity in the tooltip (\fB1\fB = show, default; \fB0\fB hides it).
-.TP
-.B tooltip-pressure
-Show pressure in the tooltip (\fB1\fB = show, default; \fB0\fB hides it).
-.TP
-.B tooltip-visibility
-Show visibility in the tooltip (\fB1\fB = show, default; \fB0\fB hides it).
-.TP
-.B tooltip-cloud-cover
-Show cloud cover in the tooltip (\fB1\fB = show, default; \fB0\fB hides it).
-.TP
-.B tooltip-high-low
-Show today's high/low in the tooltip (\fB1\fB = show, default; \fB0\fB hides it).
-.TP
-.B tooltip-sunrise
-Show sunrise in the tooltip (\fB1\fB = show, default; \fB0\fB hides it).
-.TP
-.B tooltip-sunset
-Show sunset in the tooltip (\fB1\fB = show, default; \fB0\fB hides it).
+.B tooltip-order
+Comma-separated list of tooltip fields in display order (e.g. \fBwind,humidity,pressure\fB).
+Unlisted fields are hidden; empty hides all measurement lines.
+Default: all fields (\fBwind,humidity,pressure,visibility,cloud-cover,high-low,sunrise,sunset\fB).
 .PP
 The configuration file defaults to \fB~/.config/owmbar/config\fB; set
 \fBXDG_CONFIG_HOME\fB to use a different directory. With \fBlocation=ip\fB,

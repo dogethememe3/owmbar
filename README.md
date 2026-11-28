@@ -37,14 +37,7 @@ config file (empty `api_key`, `location=ip`) are created automatically.
 | `forecast-days`  | all       | Number of days shown in the tooltip forecast table (`0` hides it, 1–5); default shows all available days |
 | `rain-chance`    | `auto`    | `auto` (default) or `always`; show rain chance in all forecast cells |
 | `format`       | (empty)   | Custom one-line format using wttr.in-style placeholders (e.g. `%c %t`); empty = default temp/feels-like display |
-| `tooltip-wind`       | `1` | Show wind in the tooltip (`0` hides it) |
-| `tooltip-humidity`   | `1` | Show humidity in the tooltip (`0` hides it) |
-| `tooltip-pressure`   | `1` | Show pressure in the tooltip (`0` hides it) |
-| `tooltip-visibility` | `1` | Show visibility in the tooltip (`0` hides it) |
-| `tooltip-cloud-cover`| `1` | Show cloud cover in the tooltip (`0` hides it) |
-| `tooltip-high-low`   | `1` | Show today's high/low in the tooltip (`0` hides it) |
-| `tooltip-sunrise`    | `1` | Show sunrise in the tooltip (`0` hides it) |
-| `tooltip-sunset`     | `1` | Show sunset in the tooltip (`0` hides it) |
+| `tooltip-order`  | all (in order) | Comma-separated list of tooltip fields in display order (e.g. `wind,humidity,pressure`); unlisted fields are hidden; empty hides all measurement lines |
 
 The config file defaults to `~/.config/owmbar/config`; set `XDG_CONFIG_HOME`
 to use a different directory. With `location=ip`, the resolved location is
