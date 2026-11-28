@@ -140,6 +140,10 @@ struct config {
     int no_tooltip;    /* 1 = do not show the tooltip */
 };
 
+/* Unknown config keys already warned about (config is reloaded every refresh cycle). */
+static char warned_keys[8][64];
+static int n_warned_keys = 0;
+
 static int load_config(const char *path, struct config *cfg)
 {
     FILE *f = fopen(path, "r");
@@ -221,7 +225,21 @@ static int load_config(const char *path, struct config *cfg)
         } else if (strcmp(p, "format") == 0) {
             snprintf(cfg->format, sizeof cfg->format, "%s", val);
         } else {
-            fprintf(stderr, "owmbar: unknown config key: %s\n", p);
+            /* The config is reloaded every refresh cycle, so warn once per
+             * unknown key instead of spamming stderr every interval. */
+            int seen = 0;
+            for (int i = 0; i < n_warned_keys; i++) {
+                if (strcmp(warned_keys[i], p) == 0) {
+                    seen = 1;
+                    break;
+                }
+            }
+            if (!seen) {
+                if ((size_t)n_warned_keys < sizeof warned_keys / sizeof warned_keys[0])
+                    snprintf(warned_keys[n_warned_keys++],
+                             sizeof warned_keys[0], "%s", p);
+                fprintf(stderr, "owmbar: unknown config key: %s\n", p);
+            }
         }
     }
     fclose(f);
