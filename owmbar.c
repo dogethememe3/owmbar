@@ -465,7 +465,9 @@ static int fetch_json(const char *host, const char *port, const char *path,
             return 0;
         }
     }
-    if (ok && status && *status == 0) {
+    /* Record the status code on every non-200 response so retries don't
+     * act on a stale code from a previous attempt. */
+    if (ok && status) {
         int code = 0;
         if (sscanf(resp, "HTTP/1.1 %d", &code) == 1)
             *status = code;
