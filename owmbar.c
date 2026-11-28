@@ -25,7 +25,7 @@
  * Usage: owmbar [--units celsius|fahrenheit] [--time-format 24|12]
  *        [--lang CODE] [--interval SECONDS] [--config PATH]
  *        [--lat LAT] [--lon LON] [--forecast-date-format FORMAT]
- *        [--format FORMAT] [--plain] [--no-forecast] [--no-tooltip]
+ *        [--format FORMAT] [--plain] [--no-forecast] [--refresh] [--no-tooltip]
  *        [--tooltip-order LIST] [--rain-chance auto|always] [--once] [-F] [-A] [-h]
  */
 #define _POSIX_C_SOURCE 200809
@@ -115,6 +115,7 @@ static void usage(void)
             "  --format FORMAT              custom one-line format (wttr.in-style, e.g. %%c %%t)\n"
             "  --plain                        print plain text instead of JSON\n"
             "  --no-forecast                do not show the forecast table\n"
+            "  --refresh                      refetch the forecast every cycle, bypassing the 3-hour cache\n"
             "  --no-tooltip                 do not show the tooltip\n"
             "  --tooltip-order LIST         comma-separated tooltip fields in display order (default: all)\n"
             "  --rain-chance auto|always      always show rain chance in the forecast table\n"
@@ -214,6 +215,7 @@ struct config {
     int forecast_days; /* days shown in the forecast table (default 0 = all) */
     int rain_chance_always; /* 1 = always show rain chance in forecast cells */
     int no_forecast;   /* 1 = do not show the forecast table */
+    int refresh_forecast; /* 1 = refetch the forecast every cycle, bypassing the cache */
     char format[128];  /* custom one-line format (wttr.in-style); empty = default */
     int plain;         /* 1 = print plain text instead of JSON */
     int no_tooltip;    /* 1 = do not show the tooltip */
@@ -1308,6 +1310,16 @@ static int cached_ndays = 0;
 static time_t cached_at = 0;
 static int cached_fahrenheit = -1;
 static char cached_lat[32] = "", cached_lon[32] = "";
+
+/* Whether the cached forecast may be reused: fresh enough (the API's grid
+ * updates every 3 hours) and for the same location and units. */
+static int forecast_cache_valid(const char *lat, const char *lon, int fahrenheit)
+{
+    return time(NULL) - cached_at < 10800 && cached_ndays > 0 &&
+           cached_fahrenheit == fahrenheit &&
+           strcmp(cached_lat, lat) == 0 && strcmp(cached_lon, lon) == 0;
+}
+
 /*
  * Fetch the 5-day forecast (3-hour steps) and store every block for up to
  * 6 distinct dates (the API's fixed 120h window can span 6 local calendar
@@ -1830,9 +1842,7 @@ static void build_tooltip(const struct config *cfg, int fahrenheit, int use24,
     int ndays;
     if (cfg->no_forecast) {
         ndays = 0;
-    } else if (time(NULL) - cached_at < 10800 && cached_ndays > 0 &&
-               cached_fahrenheit == fahrenheit &&
-               strcmp(cached_lat, lat) == 0 && strcmp(cached_lon, lon) == 0) {
+    } else if (!cfg->refresh_forecast && forecast_cache_valid(lat, lon, fahrenheit)) {
         memcpy(days, cached_days, sizeof days);
         ndays = cached_ndays;
     } else {
@@ -2181,7 +2191,7 @@ static void do_fetch(const struct config *cfg, int fahrenheit, int use24)
 int main(int argc, char **argv)
 {
     /* -1 = not set on the command line (fall back to the config file) */
-    int use24 = -1, fahrenheit = -1, rain_chance_always = -1, no_forecast = -1, plain = -1, no_tooltip = -1, once = 0;
+    int use24 = -1, fahrenheit = -1, rain_chance_always = -1, no_forecast = -1, refresh_forecast = -1, plain = -1, no_tooltip = -1, once = 0;
     double interval = -1.0;
     char forecast_date_format[64] = "";
     char format[128] = "";
@@ -2273,6 +2283,8 @@ int main(int argc, char **argv)
             }
         } else if (!strcmp(argv[i], "--no-forecast")) {
             no_forecast = 1;
+        } else if (!strcmp(argv[i], "--refresh")) {
+            refresh_forecast = 1;
         } else if (!strcmp(argv[i], "--plain")) {
             plain = 1;
         } else if (!strcmp(argv[i], "--no-tooltip")) {
@@ -2374,6 +2386,8 @@ int main(int argc, char **argv)
                 cfg.rain_chance_always = rain_chance_always;
             if (no_forecast >= 0)
                 cfg.no_forecast = no_forecast;
+            if (refresh_forecast >= 0)
+                cfg.refresh_forecast = refresh_forecast;
             if (plain >= 0)
                 cfg.plain = plain;
             if (no_tooltip >= 0)
@@ -2609,6 +2623,34 @@ static void test_fmt_unix(void)
     CHECK(strcmp(buf, "10:20 AM") == 0);
 }
 
+static void test_forecast_cache(void)
+{
+    /* An empty cache is never valid. */
+    cached_ndays = 0;
+    CHECK(!forecast_cache_valid("52.5", "13.4", 0));
+
+    /* A fresh cache for the same location and units is valid... */
+    cached_ndays = 1;
+    cached_at = time(NULL);
+    cached_fahrenheit = 0;
+    snprintf(cached_lat, sizeof cached_lat, "%s", "52.5");
+    snprintf(cached_lon, sizeof cached_lon, "%s", "13.4");
+    CHECK(forecast_cache_valid("52.5", "13.4", 0));
+
+    /* ...but not for different units or location, and once it goes stale. */
+    CHECK(!forecast_cache_valid("52.5", "13.4", 1));
+    CHECK(!forecast_cache_valid("1.0", "2.0", 0));
+    cached_at = time(NULL) - 10801;
+    CHECK(!forecast_cache_valid("52.5", "13.4", 0));
+
+    /* Reset so other tests see a clean cache. */
+    cached_ndays = 0;
+    cached_at = 0;
+    cached_fahrenheit = -1;
+    cached_lat[0] = '\0';
+    cached_lon[0] = '\0';
+}
+
 static void test_bad_values(void)
 {
     const char *path = "/tmp/owmbar-test-config-bad";
@@ -2760,6 +2802,7 @@ int main(void)
     test_tooltip_order();
     test_pad_left();
     test_fmt_unix();
+    test_forecast_cache();
     test_dechunk();
     test_bad_values();
     test_warn_once_overflow();

@@ -11,6 +11,7 @@ owmbar \- weather display for waybar
 [\fB\-\-format\fR FORMAT]
 [\fB\-\-plain\fR]
 [\fB\-\-no-forecast\fR]
+[\fB\-\-refresh\fR]
 [\fB\-\-no-tooltip\fR]
 [\fB\-\-once\fR]
 [\fB\-\-no-errors\fR]
@@ -110,6 +111,11 @@ format if set, otherwise the standard temperature/feels-like display.
 .TP
 .B \-\-no-forecast
 Do not show the forecast table.
+.TP
+.B \-\-refresh
+Refetch the forecast on every cycle, bypassing the 3-hour cache. The current
+weather is already refetched on every cycle; this option only affects the
+forecast table in the tooltip.
 .TP
 .B \-\-no-tooltip
 Do not show the tooltip (and skip fetching the forecast).
