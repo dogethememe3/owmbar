@@ -4,7 +4,7 @@
  * one line of JSON suitable for waybar custom-script modules:
  *
 *   {"text":"18°C/16°C","alt":"light_rain","class":"weather-light_rain",
-*    "tooltip":"<b>Light rain in the city</b>\nWind: 3.2 m/s from 180°\nHumidity: 64%\nPressure: 1013 hPa\nVisibility: 9.5 km\nSunrise: 07:12\nSunset: 16:45\nObserved: 14/11 14:35\n<span font_family='monospace'>┌──────────────────────────────\n│       Fri 14/11 Sat 15/11 Sun 16/11 \n│ 01:00:    18°C 🌦️   17°C ☁️   17°C ☁️ \n│ 04:00:    17°C 🌦️   17°C ☁️   18°C ☀️ \n└──────────────────────────────</span>"}
+*    "tooltip":"<b>Light rain in the city</b>\nWind: 3.2 m/s from 180°\nHumidity: 64%\nPressure: 1013 hPa\nVisibility: 9.5 km\nSunrise: 07:12\nSunset: 16:45\nLast updated: 14/11 14:35\n<span font_family='monospace'>┌──────────────────────────────\n│       Fri 14/11 Sat 15/11 Sun 16/11 \n│ 01:00:    18°C 🌦️   17°C ☁️   17°C ☁️ \n│ 04:00:    17°C 🌦️   17°C ☁️   18°C ☀️ \n└──────────────────────────────</span>"}
  *
  * The API key and location come from a config file (KEY=VALUE lines):
  *
@@ -1325,7 +1325,7 @@ static void do_fetch(const struct config *cfg, int fahrenheit, int use24,
         return;
     }
 
-    double temp = 0, feels = 0, humidity = 0, wind = 0, dt = 0, cod = -1, pressure = 0, visibility = 0, deg = 0, sunrise = 0, sunset = 0;
+    double temp = 0, feels = 0, humidity = 0, wind = 0, cod = -1, pressure = 0, visibility = 0, deg = 0, sunrise = 0, sunset = 0;
     char icon[16] = "", desc[128] = "", name[64] = "";
 
     struct json_value *root = NULL;
@@ -1355,7 +1355,6 @@ static void do_fetch(const struct config *cfg, int fahrenheit, int use24,
     int ok_pres = json_obj_num(main, "pressure", &pressure) == 0;
     int ok_vis = json_obj_num(root, "visibility", &visibility) == 0;
     int ok_deg = json_obj_num(wind_obj, "deg", &deg) == 0;
-    json_obj_num(root, "dt", &dt);
     json_obj_num(sys, "sunrise", &sunrise);
     json_obj_num(sys, "sunset", &sunset);
     const char *name_str = json_obj_str(root, "name");
@@ -1377,12 +1376,7 @@ static void do_fetch(const struct config *cfg, int fahrenheit, int use24,
     const char *unit = fahrenheit ? "°F" : "°C";
     const char *wind_unit = fahrenheit ? "mph" : "m/s";
 
-    struct tm tmt = {0};
-    time_t ts = (dt > 0) ? (time_t)dt : time(NULL);
-    if (!localtime_r(&ts, &tmt))
-        tmt = (struct tm){0};
     char tbuf[32];
-    fmt_time(&tmt, use24, tbuf, sizeof tbuf);
 
     int t = round_double(temp);
     int f = round_double(feels);
@@ -1452,10 +1446,15 @@ static void do_fetch(const struct config *cfg, int fahrenheit, int use24,
         tl = append(tip, sizeof tip, tl, tbuf);
         tl = append(tip, sizeof tip, tl, "\n");
     }
-    char obsdate[16];
-    strftime(obsdate, sizeof obsdate, "%d/%m", &tmt);
-    tl = append(tip, sizeof tip, tl, "Observed: ");
-    tl = append(tip, sizeof tip, tl, obsdate);
+    struct tm now_tm = {0};
+    time_t now_ts = time(NULL);
+    if (!localtime_r(&now_ts, &now_tm))
+        now_tm = (struct tm){0};
+    char upddate[16];
+    strftime(upddate, sizeof upddate, "%d/%m", &now_tm);
+    fmt_time(&now_tm, use24, tbuf, sizeof tbuf);
+    tl = append(tip, sizeof tip, tl, "Last updated: ");
+    tl = append(tip, sizeof tip, tl, upddate);
     tl = append(tip, sizeof tip, tl, " ");
     tl = append(tip, sizeof tip, tl, tbuf);
 
