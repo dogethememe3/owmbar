@@ -1205,30 +1205,13 @@ static size_t utf8_charlen(const char *s)
     return n;
 }
 
-/* Number of visible UTF-8 characters in s, ignoring HTML tags (<...>). */
-static size_t html_visible_len(const char *s)
-{
-    size_t n = 0;
-    for (const unsigned char *p = (const unsigned char *)s; *p; p++) {
-        if (*p == '<') {
-            while (*p && *p != '>')
-                p++;
-            continue;
-        }
-        if ((*p & 0xC0) == 0x80)
-            continue; /* continuation byte */
-        n++;
-    }
-    return n;
-}
-
 /* Pad s on the right with spaces so the visible result is w characters wide. */
 static void pad_left(char *out, size_t n, const char *s, int w)
 {
     size_t bytes = strlen(s);
     if (bytes > n - 1)
         bytes = n - 1;
-    size_t chars = html_visible_len(s);
+    size_t chars = utf8_charlen(s);
     size_t total = (size_t)w;
     if (chars > total)
         chars = total;
