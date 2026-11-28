@@ -747,12 +747,13 @@ static int json_parse_value(const char **p, const char *end, struct json_value *
                     free(key);
                     break;
                 }
-                v->members = realloc(v->members, (v->nmembers + 1) * sizeof *v->members);
-                if (!v->members) {
+                struct json_member *nm = realloc(v->members, (v->nmembers + 1) * sizeof *v->members);
+                if (!nm) {
                     free(key);
                     json_free(val);
                     break;
                 }
+                v->members = nm;
                 v->members[v->nmembers].key = key;
                 v->members[v->nmembers].value = val;
                 v->nmembers++;
@@ -789,11 +790,12 @@ static int json_parse_value(const char **p, const char *end, struct json_value *
                 struct json_value *item = NULL;
                 if (json_parse_value(&s, end, &item) != 0)
                     break;
-                v->items = realloc(v->items, (v->nitems + 1) * sizeof *v->items);
-                if (!v->items) {
+                struct json_value **ni = realloc(v->items, (v->nitems + 1) * sizeof *v->items);
+                if (!ni) {
                     json_free(item);
                     break;
                 }
+                v->items = ni;
                 v->items[v->nitems++] = item;
                 json_skip_ws(&s, end);
                 if (s < end && *s == ',') {
