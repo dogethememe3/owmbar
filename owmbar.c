@@ -187,6 +187,18 @@ static void warn_bad_value(const char *key, const char *val)
     }
 }
 
+/* Copy a config value into dst; returns 0 on success or -1 if val would be
+ * truncated (warns once in that case). */
+static int copy_cfg_value(const char *key, const char *val, char *dst, size_t sz)
+{
+    if (strlen(val) >= sz) {
+        warn_bad_value(key, val);
+        return -1;
+    }
+    snprintf(dst, sz, "%s", val);
+    return 0;
+}
+
 /* Parse a 0/1 boolean config value; warn on anything else. */
 static void parse_bool(const char *key, const char *val, int *out)
 {
@@ -235,14 +247,14 @@ static int load_config(const char *path, struct config *cfg)
         if (!val[0])
             continue;
         if (strcmp(p, "api_key") == 0) {
-            snprintf(cfg->api_key, sizeof cfg->api_key, "%s", val);
-            cfg->have_key = 1;
+            if (copy_cfg_value(p, val, cfg->api_key, sizeof cfg->api_key) == 0)
+                cfg->have_key = 1;
         } else if (strcmp(p, "lat") == 0) {
-            snprintf(cfg->lat, sizeof cfg->lat, "%s", val);
-            cfg->have_lat = 1;
+            if (copy_cfg_value(p, val, cfg->lat, sizeof cfg->lat) == 0)
+                cfg->have_lat = 1;
         } else if (strcmp(p, "lon") == 0) {
-            snprintf(cfg->lon, sizeof cfg->lon, "%s", val);
-            cfg->have_lon = 1;
+            if (copy_cfg_value(p, val, cfg->lon, sizeof cfg->lon) == 0)
+                cfg->have_lon = 1;
         } else if (strcmp(p, "location") == 0) {
             if (strcmp(val, "manual") == 0)
                 cfg->location_ip = 0;
@@ -263,8 +275,8 @@ static int load_config(const char *path, struct config *cfg)
             else
                 warn_bad_value(p, val);
         } else if (strcmp(p, "lang") == 0) {
-            snprintf(cfg->lang, sizeof cfg->lang, "%s", val);
-            cfg->have_lang = 1;
+            if (copy_cfg_value(p, val, cfg->lang, sizeof cfg->lang) == 0)
+                cfg->have_lang = 1;
         } else if (strcmp(p, "rain-chance") == 0) {
             if (strcmp(val, "always") == 0)
                 cfg->rain_chance_always = 1;
@@ -277,7 +289,8 @@ static int load_config(const char *path, struct config *cfg)
             else
                 warn_bad_value(p, val);
         } else if (strcmp(p, "forecast-date-format") == 0) {
-            snprintf(cfg->forecast_date_format, sizeof cfg->forecast_date_format, "%s", val);
+            copy_cfg_value(p, val, cfg->forecast_date_format,
+                           sizeof cfg->forecast_date_format);
         } else if (strcmp(p, "forecast-days") == 0) {
             char *end;
             long v = strtol(val, &end, 10);
@@ -291,7 +304,7 @@ static int load_config(const char *path, struct config *cfg)
                 warn_bad_value(p, val);
             }
         } else if (strcmp(p, "format") == 0) {
-            snprintf(cfg->format, sizeof cfg->format, "%s", val);
+            copy_cfg_value(p, val, cfg->format, sizeof cfg->format);
         } else if (strcmp(p, "tooltip-wind") == 0) {
             parse_bool(p, val, &cfg->show_wind);
         } else if (strcmp(p, "tooltip-humidity") == 0) {
@@ -2141,6 +2154,10 @@ int main(int argc, char **argv)
         } else if (!strcmp(argv[i], "--lang")) {
             if (i + 1 >= argc)
                 return need_arg("--lang");
+            if (strlen(argv[i + 1]) >= sizeof cli_lang) {
+                fprintf(stderr, "owmbar: --lang too long\n");
+                return 1;
+            }
             snprintf(cli_lang, sizeof cli_lang, "%s", argv[i + 1]);
             i++;
         } else if (!strcmp(argv[i], "-c") || !strcmp(argv[i], "--config")) {
@@ -2226,7 +2243,10 @@ int main(int argc, char **argv)
 
     char path[PATH_MAX];
     if (config_path) {
-        snprintf(path, sizeof path, "%s", config_path);
+        if (snprintf(path, sizeof path, "%s", config_path) >= (int)sizeof path) {
+            emit_error(plain > 0, "config path too long");
+            return 0;
+        }
     } else {
         const char *home = getenv("HOME");
         if (!home) {
@@ -2407,6 +2427,29 @@ static void test_load_config(void)
     remove(path);
 }
 
+static void test_truncated_values(void)
+{
+    const char *path = "/tmp/owmbar-test-config-trunc";
+    FILE *f = fopen(path, "w");
+    if (!f) {
+        fprintf(stderr, "FAIL: cannot create %s\n", path);
+        return;
+    }
+    fputs("api_key=", f);
+    for (int i = 0; i < 130; i++)
+        fputc('a', f);
+    fputs("\nlang=abcdefghijklmnop\nformat=%c%t\n", f);
+    fclose(f);
+
+    struct config cfg = {0};
+    CHECK(load_config(path, &cfg) == 0);
+    CHECK(cfg.have_key == 0);   /* truncated api_key is rejected */
+    CHECK(cfg.have_lang == 0);  /* truncated lang is rejected */
+    CHECK(strcmp(cfg.format, "%c%t") == 0); /* short format accepted */
+
+    remove(path);
+}
+
 static void test_pad_left(void)
 {
     char buf[16];
@@ -2565,6 +2608,7 @@ int main(void)
     test_json_parse();
     test_is_number();
     test_load_config();
+    test_truncated_values();
     test_pad_left();
     test_dechunk();
     test_bad_values();
