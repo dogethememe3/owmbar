@@ -1001,6 +1001,13 @@ struct day_forecast {
  * complete days are returned (the partial last day is dropped).
  * Returns the number of days filled (0-5).
  */
+/* In-memory cache of the forecast; the API's grid updates every 3 hours, so
+ * most hourly refreshes would refetch identical data. */
+static struct day_forecast cached_days[5];
+static int cached_ndays = 0;
+static time_t cached_at = 0;
+static int cached_fahrenheit = -1;
+static char cached_lat[32] = "", cached_lon[32] = "";
 static int fetch_forecast(const char *host, const char *port, const char *path,
                           struct day_forecast *days)
 {
@@ -1521,7 +1528,25 @@ static void do_fetch(const struct config *cfg, int fahrenheit, int use24,
         build_query("/data/2.5/forecast", lat, lon, cfg->api_key, fahrenheit, lang,
                     fquery, sizeof fquery);
         struct day_forecast days[5];
-        int ndays = cfg->no_forecast ? 0 : fetch_forecast(HOST, PORT, fquery, days);
+        int ndays;
+        if (cfg->no_forecast) {
+            ndays = 0;
+        } else if (time(NULL) - cached_at < 10800 && cached_ndays > 0 &&
+                   cached_fahrenheit == fahrenheit &&
+                   strcmp(cached_lat, lat) == 0 && strcmp(cached_lon, lon) == 0) {
+            memcpy(days, cached_days, sizeof days);
+            ndays = cached_ndays;
+        } else {
+            ndays = fetch_forecast(HOST, PORT, fquery, days);
+            if (ndays > 0) {
+                memcpy(cached_days, days, sizeof days);
+                cached_ndays = ndays;
+                cached_at = time(NULL);
+                cached_fahrenheit = fahrenheit;
+                snprintf(cached_lat, sizeof cached_lat, "%s", lat);
+                snprintf(cached_lon, sizeof cached_lon, "%s", lon);
+            }
+        }
         if (cfg->forecast_days > 0 && ndays > cfg->forecast_days)
             ndays = cfg->forecast_days;
         if (ndays > 0) {
