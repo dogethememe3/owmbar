@@ -52,7 +52,7 @@
 
 #define HOST      "api.openweathermap.org"
 #define PORT      "443"
-#define MAX_RESP  (1UL << 18) /* 256 KiB */
+#define MAX_RESP  (1UL << 18) /* max response size, 256 KiB */
 #define TIMEOUT_S 15
 
 /* OpenWeatherMap icon code (first two digits) -> icon, word */
@@ -542,7 +542,9 @@ static int fetch_json(const char *host, const char *port, const char *path,
                      "Connection: close\r\n\r\n",
                      path, host);
 
-    char *resp = malloc(MAX_RESP + 1);
+    /* Start with a small buffer and grow it as needed, up to MAX_RESP. */
+    size_t cap = 4096;
+    char *resp = malloc(cap);
     if (!resp) {
         SSL_shutdown(ssl);
         SSL_free(ssl);
@@ -554,12 +556,26 @@ static int fetch_json(const char *host, const char *port, const char *path,
         size_t len = 0;
         ssize_t r;
         while (len < MAX_RESP) {
-            r = SSL_read(ssl, resp + len, MAX_RESP - len);
+            if (len == cap) {
+                size_t ncap = cap * 2;
+                if (ncap > MAX_RESP)
+                    ncap = MAX_RESP;
+                char *nb = realloc(resp, ncap);
+                if (!nb) {
+                    free(resp);
+                    SSL_shutdown(ssl);
+                    SSL_free(ssl);
+                    close(fd);
+                    return -1;
+                }
+                resp = nb;
+                cap = ncap;
+            }
+            r = SSL_read(ssl, resp + len, (int)(cap - len));
             if (r <= 0)
                 break;
             len += (size_t)r;
         }
-        resp[len] = 0;
         if (len == MAX_RESP || r < 0) {
             /* The response was truncated: either the buffer filled up or the
              * connection dropped mid-response. Treat it as a failure instead
@@ -568,6 +584,7 @@ static int fetch_json(const char *host, const char *port, const char *path,
             free(resp);
             return -1;
         }
+        resp[len] = 0;
     }
     SSL_shutdown(ssl);
     SSL_free(ssl);
@@ -581,12 +598,11 @@ static int fetch_json(const char *host, const char *port, const char *path,
             const char *b = strstr(resp, "\r\n\r\n");
             if (b) {
                 int chunked = headers_chunked(resp, b);
-                *body = strdup(b + 4);
-                if (!*body) {
-                    free(resp);
-                    return -1;
-                }
-                free(resp);
+                /* Reuse the response buffer for the body instead of copying
+                 * it a second time. */
+                size_t blen = strlen(b + 4);
+                memmove(resp, b + 4, blen + 1);
+                *body = resp;
                 if (chunked && dechunk(*body, strlen(*body)) == (size_t)-1) {
                     /* The server declared chunked encoding but the body is
                      * not valid chunk framing. */
