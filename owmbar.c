@@ -1097,10 +1097,13 @@ static int resolve_ip_location(char *lat, size_t lat_sz, char *lon, size_t lon_s
 static int location_cache_path(const char *config_path, char *out, size_t outsz)
 {
     char dir[PATH_MAX];
-    snprintf(dir, sizeof dir, "%s", config_path);
+    if (snprintf(dir, sizeof dir, "%s", config_path) >= (int)sizeof dir)
+        return -1; /* config path too long */
     char *slash = strrchr(dir, '/');
-    if (!slash)
-        return -1;
+    if (!slash) {
+        /* No directory component: cache next to the working directory. */
+        return snprintf(out, outsz, "./last_location") < (int)outsz ? 0 : -1;
+    }
     *slash = 0;
     return snprintf(out, outsz, "%s/last_location", dir) < (int)outsz ? 0 : -1;
 }
