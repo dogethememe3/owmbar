@@ -4,7 +4,7 @@
  * one line of JSON suitable for waybar custom-script modules:
  *
 *   {"text":"18°C/16°C","alt":"light_rain","class":"weather-light_rain",
-*    "tooltip":"<b>Light rain in the city</b>\nWind: 3.2 m/s from 180°\nHumidity: 64%\nPressure: 1013 hPa\nVisibility: 9.5 km\nSunrise: 07:12\nSunset: 16:45\nLast updated: 14/11 14:35\n<span font_family='monospace'>┌──────────────────────────────\n│       Fri 14/11 Sat 15/11 Sun 16/11 \n│ 01:00:    18°C 🌦️   17°C ☁️   17°C ☁️ \n│ 04:00:    17°C 🌦️   17°C ☁️   18°C ☀️ \n└──────────────────────────────</span>"}
+*    "tooltip":"<b>Light rain in the city</b>\nWind: 3.2 m/s from 180°\nHumidity: 64%\nPressure: 1013 hPa\nVisibility: 9.5 km\nSunrise: 07:12\nSunset: 16:45\nLast updated: 14/11 14:35\n<span font_family='monospace'>\n        <b>Fri 14/11</b> <b>Sat 15/11</b> <b>Sun 16/11</b>\n01     18°C 🌦️   17°C ☁️   17°C ☁️ \n04     17°C 🌦️   17°C ☁️   18°C ☀️ \n</span>"}
  *
  * The API key and location come from a config file (KEY=VALUE lines):
  *
@@ -1121,13 +1121,30 @@ static size_t utf8_charlen(const char *s)
     return n;
 }
 
-/* Pad s on the right with spaces so the result is w characters wide. */
+/* Number of visible UTF-8 characters in s, ignoring HTML tags (<...>). */
+static size_t html_visible_len(const char *s)
+{
+    size_t n = 0;
+    for (const unsigned char *p = (const unsigned char *)s; *p; p++) {
+        if (*p == '<') {
+            while (*p && *p != '>')
+                p++;
+            continue;
+        }
+        if ((*p & 0xC0) == 0x80)
+            continue; /* continuation byte */
+        n++;
+    }
+    return n;
+}
+
+/* Pad s on the right with spaces so the visible result is w characters wide. */
 static void pad_left(char *out, size_t n, const char *s, int w)
 {
     size_t bytes = strlen(s);
     if (bytes > n - 1)
         bytes = n - 1;
-    size_t chars = utf8_charlen(s);
+    size_t chars = html_visible_len(s);
     size_t total = (size_t)w;
     if (chars > total)
         chars = total;
@@ -1153,6 +1170,21 @@ static void fmt_time(const struct tm *tm, int use24, char *out, size_t n)
         strftime(ampm, sizeof ampm, "%p", tm);
         snprintf(out, n, "%d:%02d %s", h, tm->tm_min,
                  ampm[0] ? ampm : (tm->tm_hour >= 12 ? "PM" : "AM"));
+    }
+}
+
+/* "01" (24h) or "1 AM" (12h) — hour only, for forecast row labels */
+static void fmt_hour(const struct tm *tm, int use24, char *out, size_t n)
+{
+    if (use24)
+        snprintf(out, n, "%02d", tm->tm_hour);
+    else {
+        int h = tm->tm_hour % 12;
+        if (h == 0)
+            h = 12;
+        char ampm[16];
+        strftime(ampm, sizeof ampm, "%p", tm);
+        snprintf(out, n, "%d %s", h, ampm[0] ? ampm : (tm->tm_hour >= 12 ? "PM" : "AM"));
     }
 }
 
@@ -1486,8 +1518,8 @@ static void do_fetch(const struct config *cfg, int fahrenheit, int use24,
         int lblw = 0;
         for (int b = 0; b < nrows; b++) {
             char ftbuf[32];
-            fmt_time(&days[0].blocks[b].tmt, use24, ftbuf, sizeof ftbuf);
-            snprintf(label[b], sizeof label[b], "%s: ", ftbuf);
+            fmt_hour(&days[0].blocks[b].tmt, use24, ftbuf, sizeof ftbuf);
+            snprintf(label[b], sizeof label[b], "%s", ftbuf);
             if ((int)utf8_charlen(label[b]) > lblw)
                 lblw = (int)utf8_charlen(label[b]);
         }
@@ -1518,45 +1550,33 @@ static void do_fetch(const struct config *cfg, int fahrenheit, int use24,
         tl = append(tip, sizeof tip, tl, "\n");
         tl = append(tip, sizeof tip, tl, "<span font_family='monospace'>");
         char pad[64];
-        /* Inner width of the table in cells; the emoji in the cells render as
-         * a single cell, so the character count matches the rendered width. */
-        int totalw = lblw;
-        for (int d = 0; d < ndays; d++)
-            totalw += colw[d] + 1;
-        /* Top border */
-        tl = append(tip, sizeof tip, tl, "┌");
-        for (int i = 0; i < totalw; i++)
-            tl = append(tip, sizeof tip, tl, "─");
-        tl = append(tip, sizeof tip, tl, "┐");
-        tl = append(tip, sizeof tip, tl, "\n");
-        /* Header row */
-        tl = append(tip, sizeof tip, tl, "│");
+        /* Header row: bold day headers, one column per day. The emoji in the
+         * cells render as a single cell, so the character count matches the
+         * rendered width. */
         pad_left(pad, sizeof pad, "", lblw);
         tl = append(tip, sizeof tip, tl, pad);
+        tl = append(tip, sizeof tip, tl, " ");
         for (int d = 0; d < ndays; d++) {
+            if (d > 0)
+                tl = append(tip, sizeof tip, tl, " ");
             pad_left(pad, sizeof pad, header[d], colw[d]);
+            tl = append(tip, sizeof tip, tl, "<b>");
             tl = append(tip, sizeof tip, tl, pad);
-            tl = append(tip, sizeof tip, tl, " ");
+            tl = append(tip, sizeof tip, tl, "</b>");
         }
-        tl = append(tip, sizeof tip, tl, "│");
         tl = append(tip, sizeof tip, tl, "\n");
         for (int b = 0; b < nrows; b++) {
-            tl = append(tip, sizeof tip, tl, "│");
             pad_left(pad, sizeof pad, label[b], lblw);
             tl = append(tip, sizeof tip, tl, pad);
+            tl = append(tip, sizeof tip, tl, " ");
             for (int d = 0; d < ndays; d++) {
+                if (d > 0)
+                    tl = append(tip, sizeof tip, tl, " ");
                 pad_left(pad, sizeof pad, cell[d][b], colw[d]);
                 tl = append(tip, sizeof tip, tl, pad);
-                tl = append(tip, sizeof tip, tl, " ");
             }
-            tl = append(tip, sizeof tip, tl, "│");
             tl = append(tip, sizeof tip, tl, "\n");
         }
-        /* Bottom border */
-        tl = append(tip, sizeof tip, tl, "└");
-        for (int i = 0; i < totalw; i++)
-            tl = append(tip, sizeof tip, tl, "─");
-        tl = append(tip, sizeof tip, tl, "┘");
         tl = append(tip, sizeof tip, tl, "</span>");
     }
 
