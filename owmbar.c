@@ -152,6 +152,9 @@ struct config {
     char format[128];  /* custom one-line format (wttr.in-style); empty = default */
     int plain;         /* 1 = print plain text instead of JSON */
     int no_tooltip;    /* 1 = do not show the tooltip */
+    /* Show individual tooltip fields (1 = show, default 1). */
+    int show_wind, show_hum, show_pres, show_vis;
+    int show_clouds, show_highlow, show_sunrise, show_sunset;
 };
 
 /* Unknown config keys already warned about (config is reloaded every refresh cycle). */
@@ -184,6 +187,17 @@ static void warn_bad_value(const char *key, const char *val)
     }
 }
 
+/* Parse a 0/1 boolean config value; warn on anything else. */
+static void parse_bool(const char *key, const char *val, int *out)
+{
+    if (strcmp(val, "1") == 0)
+        *out = 1;
+    else if (strcmp(val, "0") == 0)
+        *out = 0;
+    else
+        warn_bad_value(key, val);
+}
+
 static int load_config(const char *path, struct config *cfg)
 {
     FILE *f = fopen(path, "r");
@@ -194,6 +208,8 @@ static int load_config(const char *path, struct config *cfg)
     cfg->use24 = 1;       /* default: 24h */
     cfg->interval = 3600.0; /* default: 1 hour */
     cfg->forecast_days = 0; /* default: all days */
+    cfg->show_wind = cfg->show_hum = cfg->show_pres = cfg->show_vis = 1;
+    cfg->show_clouds = cfg->show_highlow = cfg->show_sunrise = cfg->show_sunset = 1;
     snprintf(cfg->forecast_date_format, sizeof cfg->forecast_date_format,
              "%s", "%a %d/%m"); /* default: e.g. "Sat 29/11" */
     char line[512];
@@ -276,6 +292,22 @@ static int load_config(const char *path, struct config *cfg)
             }
         } else if (strcmp(p, "format") == 0) {
             snprintf(cfg->format, sizeof cfg->format, "%s", val);
+        } else if (strcmp(p, "tooltip-wind") == 0) {
+            parse_bool(p, val, &cfg->show_wind);
+        } else if (strcmp(p, "tooltip-humidity") == 0) {
+            parse_bool(p, val, &cfg->show_hum);
+        } else if (strcmp(p, "tooltip-pressure") == 0) {
+            parse_bool(p, val, &cfg->show_pres);
+        } else if (strcmp(p, "tooltip-visibility") == 0) {
+            parse_bool(p, val, &cfg->show_vis);
+        } else if (strcmp(p, "tooltip-cloud-cover") == 0) {
+            parse_bool(p, val, &cfg->show_clouds);
+        } else if (strcmp(p, "tooltip-high-low") == 0) {
+            parse_bool(p, val, &cfg->show_highlow);
+        } else if (strcmp(p, "tooltip-sunrise") == 0) {
+            parse_bool(p, val, &cfg->show_sunrise);
+        } else if (strcmp(p, "tooltip-sunset") == 0) {
+            parse_bool(p, val, &cfg->show_sunset);
         } else {
             /* The config is reloaded every refresh cycle, so warn once per
              * unknown key instead of spamming stderr every interval. */
@@ -336,7 +368,16 @@ static int ensure_config(const char *path)
         "# lang=<code>  # language for API descriptions (default: system locale)\n"
         "# interval=3600\n"
         "# forecast-days=1-5 (0 = no forecast)\n"
-        "# format=%c %t\n";
+        "# format=%c %t\n"
+        "# --- tooltip fields (1 = show, default; 0 = hide) ---\n"
+        "# tooltip-wind=1\n"
+        "# tooltip-humidity=1\n"
+        "# tooltip-pressure=1\n"
+        "# tooltip-visibility=1\n"
+        "# tooltip-cloud-cover=1\n"
+        "# tooltip-high-low=1\n"
+        "# tooltip-sunrise=1\n"
+        "# tooltip-sunset=1\n";
     if (write(fd, tmpl, sizeof tmpl - 1) < 0) {
         close(fd);
         return -1;
@@ -1630,38 +1671,38 @@ static void build_tooltip(const struct config *cfg, int fahrenheit, int use24,
         tl = append(tip, tip_sz, tl, w->name);
     }
     tl = append(tip, tip_sz, tl, "</b>\n");
-    if (w->ok_wind && w->wind > 0) {
+    if (cfg->show_wind && w->ok_wind && w->wind > 0) {
         tl = append(tip, tip_sz, tl, "Wind: ");
         tl = append(tip, tip_sz, tl, w->wb);
         tl = append(tip, tip_sz, tl, "\n");
     }
-    if (w->ok_hum && w->humidity >= 0 && w->humidity <= 100) {
+    if (cfg->show_hum && w->ok_hum && w->humidity >= 0 && w->humidity <= 100) {
         tl = append(tip, tip_sz, tl, "Humidity: ");
         tl = append(tip, tip_sz, tl, w->hbuf);
         tl = append(tip, tip_sz, tl, "%\n");
     }
-    if (w->ok_pres && w->pressure > 0) {
+    if (cfg->show_pres && w->ok_pres && w->pressure > 0) {
         tl = append(tip, tip_sz, tl, "Pressure: ");
         tl = append(tip, tip_sz, tl, w->pbuf);
         tl = append(tip, tip_sz, tl, " hPa\n");
     }
-    if (w->ok_vis && w->visibility > 0) {
+    if (cfg->show_vis && w->ok_vis && w->visibility > 0) {
         tl = append(tip, tip_sz, tl, "Visibility: ");
         tl = append(tip, tip_sz, tl, w->vbuf);
         tl = append(tip, tip_sz, tl, " km\n");
     }
-    if (w->ok_clouds && w->clouds >= 0 && w->clouds <= 100) {
+    if (cfg->show_clouds && w->ok_clouds && w->clouds >= 0 && w->clouds <= 100) {
         tl = append(tip, tip_sz, tl, "Cloud cover: ");
         tl = append(tip, tip_sz, tl, w->cbuf);
         tl = append(tip, tip_sz, tl, "%\n");
     }
-    if (w->ok_tmax && w->ok_tmin) {
+    if (cfg->show_highlow && w->ok_tmax && w->ok_tmin) {
         tl = append(tip, tip_sz, tl, "High/Low: ");
         tl = append(tip, tip_sz, tl, w->tlbuf);
         tl = append(tip, tip_sz, tl, "\n");
     }
     struct tm st = {0};
-    if (w->sunrise > 0) {
+    if (cfg->show_sunrise && w->sunrise > 0) {
         time_t st_time = (time_t)w->sunrise;
         localtime_r(&st_time, &st);
         fmt_time(&st, use24, tbuf, sizeof tbuf);
@@ -1669,7 +1710,7 @@ static void build_tooltip(const struct config *cfg, int fahrenheit, int use24,
         tl = append(tip, tip_sz, tl, tbuf);
         tl = append(tip, tip_sz, tl, "\n");
     }
-    if (w->sunset > 0) {
+    if (cfg->show_sunset && w->sunset > 0) {
         time_t st_time = (time_t)w->sunset;
         localtime_r(&st_time, &st);
         fmt_time(&st, use24, tbuf, sizeof tbuf);
