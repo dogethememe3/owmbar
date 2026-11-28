@@ -2616,7 +2616,7 @@ static void test_fmt_unix(void)
 {
     setenv("TZ", "UTC", 1);
     tzset();
-    char buf[16];
+    char buf[32];
     fmt_unix(0, 1, buf, sizeof buf);
     CHECK(strcmp(buf, "00:00") == 0);
     fmt_unix(37235, 0, buf, sizeof buf); /* 1970-01-01 10:20 UTC */
