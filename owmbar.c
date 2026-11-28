@@ -1169,10 +1169,13 @@ static void pad_left(char *out, size_t n, const char *s, int w)
         chars = total;
     if (total > n - 1)
         total = n - 1;
+    size_t pad = (total > chars) ? total - chars : 0;
+    if (bytes + pad > n - 1)
+        pad = n - 1 - bytes;
     memcpy(out, s, bytes);
-    for (size_t i = bytes; i < bytes + (total - chars); i++)
+    for (size_t i = bytes; i < bytes + pad; i++)
         out[i] = ' ';
-    out[bytes + (total - chars)] = 0;
+    out[bytes + pad] = 0;
 }
 
 /* "14:35" (24h) or "2:35 PM" (12h) from a local time; the AM/PM marker is
