@@ -31,6 +31,7 @@
 #include <fcntl.h>
 #include <limits.h>
 #include <locale.h>
+#include <math.h>
 #include <netdb.h>
 #include <poll.h>
 #include <pthread.h>
@@ -273,12 +274,12 @@ static int ensure_config(const char *path)
     return 0;
 }
 
-/* valid number (optional sign, digits, optional fraction)? */
+/* valid finite number (optional sign, digits, optional fraction)? */
 static int is_number(const char *s)
 {
     char *end;
-    strtod(s, &end);
-    return end != s && *end == 0;
+    double v = strtod(s, &end);
+    return end != s && *end == 0 && isfinite(v);
 }
 
 /* --- TLS (same pattern as cwttr) -------------------------------------- */
