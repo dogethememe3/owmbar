@@ -1186,20 +1186,29 @@ static void pad_left(char *out, size_t n, const char *s, int w)
     out[bytes + pad] = 0;
 }
 
-/* "14:35" (24h) or "2:35 PM" (12h) from a local time; the AM/PM marker is
- * taken from the current LC_TIME locale so it follows the system language */
+/* 12-hour value (1-12) and AM/PM marker for tm; the marker is taken from the
+ * current LC_TIME locale so it follows the system language */
+static void fmt_12h(const struct tm *tm, int *hour_out, char *ampm, size_t ampm_n)
+{
+    int h = tm->tm_hour % 12;
+    if (h == 0)
+        h = 12;
+    strftime(ampm, ampm_n, "%p", tm);
+    if (!ampm[0])
+        snprintf(ampm, ampm_n, "%s", tm->tm_hour >= 12 ? "PM" : "AM");
+    *hour_out = h;
+}
+
+/* "14:35" (24h) or "2:35 PM" (12h) from a local time */
 static void fmt_time(const struct tm *tm, int use24, char *out, size_t n)
 {
     if (use24)
         snprintf(out, n, "%02d:%02d", tm->tm_hour, tm->tm_min);
     else {
-        int h = tm->tm_hour % 12;
-        if (h == 0)
-            h = 12;
+        int h;
         char ampm[16];
-        strftime(ampm, sizeof ampm, "%p", tm);
-        snprintf(out, n, "%d:%02d %s", h, tm->tm_min,
-                 ampm[0] ? ampm : (tm->tm_hour >= 12 ? "PM" : "AM"));
+        fmt_12h(tm, &h, ampm, sizeof ampm);
+        snprintf(out, n, "%d:%02d %s", h, tm->tm_min, ampm);
     }
 }
 
@@ -1209,12 +1218,10 @@ static void fmt_hour(const struct tm *tm, int use24, char *out, size_t n)
     if (use24)
         snprintf(out, n, "%02d", tm->tm_hour);
     else {
-        int h = tm->tm_hour % 12;
-        if (h == 0)
-            h = 12;
+        int h;
         char ampm[16];
-        strftime(ampm, sizeof ampm, "%p", tm);
-        snprintf(out, n, "%d %s", h, ampm[0] ? ampm : (tm->tm_hour >= 12 ? "PM" : "AM"));
+        fmt_12h(tm, &h, ampm, sizeof ampm);
+        snprintf(out, n, "%d %s", h, ampm);
     }
 }
 
