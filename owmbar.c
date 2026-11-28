@@ -109,6 +109,7 @@ static void usage(void)
             "  --format FORMAT              custom one-line format (wttr.in-style, e.g. %%c %%t)\n"
             "  --plain                        print plain text instead of JSON\n"
             "  --no-forecast                do not show the forecast table\n"
+            "  --no-tooltip                 do not show the tooltip\n"
             "  --rain-chance auto|always      always show rain chance in the forecast table\n"
             "  --once                         fetch once and exit\n"
             "  -F                             fahrenheit\n"
@@ -135,6 +136,7 @@ struct config {
     int no_forecast;   /* 1 = do not show the forecast table */
     char format[128];  /* custom one-line format (wttr.in-style); empty = default */
     int plain;         /* 1 = print plain text instead of JSON */
+    int no_tooltip;    /* 1 = do not show the tooltip */
 };
 
 static int load_config(const char *path, struct config *cfg)
@@ -1458,145 +1460,147 @@ static void do_fetch(const struct config *cfg, int fahrenheit, int use24,
     if (ok_hum && humidity >= 0 && humidity <= 100)
         snprintf(hbuf, sizeof hbuf, "%d", (int)humidity);
 
-    tl = append(tip, sizeof tip, tl, "<b>");
-    tl = append(tip, sizeof tip, tl, desc[0] ? desc : "Unknown");
-    if (name[0]) {
-        tl = append(tip, sizeof tip, tl, " in ");
-        tl = append(tip, sizeof tip, tl, name);
-    }
-    tl = append(tip, sizeof tip, tl, "</b>\n");
-    if (ok_wind && wind > 0) {
-        tl = append(tip, sizeof tip, tl, "Wind: ");
-        tl = append(tip, sizeof tip, tl, wb);
-        tl = append(tip, sizeof tip, tl, "\n");
-    }
-    if (ok_hum && humidity >= 0 && humidity <= 100) {
-        tl = append(tip, sizeof tip, tl, "Humidity: ");
-        tl = append(tip, sizeof tip, tl, hbuf);
-        tl = append(tip, sizeof tip, tl, "%\n");
-    }
-    if (ok_pres && pressure > 0) {
-        snprintf(pbuf, sizeof pbuf, "%d", (int)pressure);
-        tl = append(tip, sizeof tip, tl, "Pressure: ");
-        tl = append(tip, sizeof tip, tl, pbuf);
-        tl = append(tip, sizeof tip, tl, " hPa\n");
-    }
-    if (ok_vis && visibility > 0) {
-        snprintf(vbuf, sizeof vbuf, "%.1f", visibility / 1000.0);
-        tl = append(tip, sizeof tip, tl, "Visibility: ");
-        tl = append(tip, sizeof tip, tl, vbuf);
-        tl = append(tip, sizeof tip, tl, " km\n");
-    }
-    struct tm st = {0};
-    if (sunrise > 0) {
-        time_t st_time = (time_t)sunrise;
-        localtime_r(&st_time, &st);
-        fmt_time(&st, use24, tbuf, sizeof tbuf);
-        tl = append(tip, sizeof tip, tl, "Sunrise: ");
-        tl = append(tip, sizeof tip, tl, tbuf);
-        tl = append(tip, sizeof tip, tl, "\n");
-    }
-    if (sunset > 0) {
-        time_t st_time = (time_t)sunset;
-        localtime_r(&st_time, &st);
-        fmt_time(&st, use24, tbuf, sizeof tbuf);
-        tl = append(tip, sizeof tip, tl, "Sunset: ");
-        tl = append(tip, sizeof tip, tl, tbuf);
-        tl = append(tip, sizeof tip, tl, "\n");
-    }
-    struct tm now_tm = {0};
-    time_t now_ts = time(NULL);
-    if (!localtime_r(&now_ts, &now_tm))
-        now_tm = (struct tm){0};
-    char upddate[16];
-    strftime(upddate, sizeof upddate, "%d/%m", &now_tm);
-    fmt_time(&now_tm, use24, tbuf, sizeof tbuf);
-    tl = append(tip, sizeof tip, tl, "Last updated: ");
-    tl = append(tip, sizeof tip, tl, upddate);
-    tl = append(tip, sizeof tip, tl, " ");
-    tl = append(tip, sizeof tip, tl, tbuf);
-
-    char fquery[512];
-    build_query("/data/2.5/forecast", lat, lon, cfg->api_key, fahrenheit, lang,
-                fquery, sizeof fquery);
-    struct day_forecast days[5];
-    int ndays = cfg->no_forecast ? 0 : fetch_forecast(HOST, PORT, fquery, days);
-    if (cfg->forecast_days > 0 && ndays > cfg->forecast_days)
-        ndays = cfg->forecast_days;
-    if (ndays > 0) {
-        /* Horizontal table: one column per day, one row per 3-hour step. */
-        char header[5][64];
-        char cell[5][8][32];
-        char label[8][36];
-        int colw[5];
-        int nrows = days[0].nblocks;
-        if (nrows > 8)
-            nrows = 8;
-        int lblw = 0;
-        for (int b = 0; b < nrows; b++) {
-            char ftbuf[32];
-            fmt_hour(&days[0].blocks[b].tmt, use24, ftbuf, sizeof ftbuf);
-            snprintf(label[b], sizeof label[b], "%s", ftbuf);
-            if ((int)utf8_charlen(label[b]) > lblw)
-                lblw = (int)utf8_charlen(label[b]);
-        }
-        for (int d = 0; d < ndays; d++) {
-#pragma GCC diagnostic push
-#pragma GCC diagnostic ignored "-Wformat-nonliteral"
-            strftime(header[d], sizeof header[d], cfg->forecast_date_format, &days[d].tmt);
-#pragma GCC diagnostic pop
-            colw[d] = (int)utf8_charlen(header[d]);
-            for (int b = 0; b < nrows; b++) {
-                if (b < days[d].nblocks) {
-                    const struct forecast_block *blk = &days[d].blocks[b];
-                    if (blk->pop > 0 || cfg->rain_chance_always)
-                        snprintf(cell[d][b], sizeof cell[d][b], "%4d%s %s %d%%",
-                                 round_double(blk->temp), unit,
-                                 owm_lookup(blk->icon)->icon,
-                                 (int)(blk->pop * 100.0 + 0.5));
-                    else
-                        snprintf(cell[d][b], sizeof cell[d][b], "%4d%s %s",
-                                 round_double(blk->temp), unit,
-                                 owm_lookup(blk->icon)->icon);
-                } else
-                    cell[d][b][0] = 0;
-                if ((int)utf8_charlen(cell[d][b]) > colw[d])
-                    colw[d] = (int)utf8_charlen(cell[d][b]);
-            }
-        }
-        tl = append(tip, sizeof tip, tl, "\n");
-        tl = append(tip, sizeof tip, tl, "<span font_family='monospace'>");
-        char pad[64];
-        /* Header row: bold day headers, one column per day. The emoji in the
-         * cells render as a single cell, so the character count matches the
-         * rendered width. */
-        pad_left(pad, sizeof pad, "", lblw);
-        tl = append(tip, sizeof tip, tl, pad);
-        tl = append(tip, sizeof tip, tl, " ");
-        for (int d = 0; d < ndays; d++) {
-            if (d > 0)
-                tl = append(tip, sizeof tip, tl, " ");
-            pad_left(pad, sizeof pad, header[d], colw[d]);
+    if (!cfg->no_tooltip && !cfg->plain) {
             tl = append(tip, sizeof tip, tl, "<b>");
-            tl = append(tip, sizeof tip, tl, pad);
-            tl = append(tip, sizeof tip, tl, "</b>");
+        tl = append(tip, sizeof tip, tl, desc[0] ? desc : "Unknown");
+        if (name[0]) {
+            tl = append(tip, sizeof tip, tl, " in ");
+            tl = append(tip, sizeof tip, tl, name);
         }
-        tl = append(tip, sizeof tip, tl, "\n");
-        for (int b = 0; b < nrows; b++) {
-            if (b > 0)
-                tl = append(tip, sizeof tip, tl, "\n");
-            pad_left(pad, sizeof pad, label[b], lblw);
+        tl = append(tip, sizeof tip, tl, "</b>\n");
+        if (ok_wind && wind > 0) {
+            tl = append(tip, sizeof tip, tl, "Wind: ");
+            tl = append(tip, sizeof tip, tl, wb);
+            tl = append(tip, sizeof tip, tl, "\n");
+        }
+        if (ok_hum && humidity >= 0 && humidity <= 100) {
+            tl = append(tip, sizeof tip, tl, "Humidity: ");
+            tl = append(tip, sizeof tip, tl, hbuf);
+            tl = append(tip, sizeof tip, tl, "%\n");
+        }
+        if (ok_pres && pressure > 0) {
+            snprintf(pbuf, sizeof pbuf, "%d", (int)pressure);
+            tl = append(tip, sizeof tip, tl, "Pressure: ");
+            tl = append(tip, sizeof tip, tl, pbuf);
+            tl = append(tip, sizeof tip, tl, " hPa\n");
+        }
+        if (ok_vis && visibility > 0) {
+            snprintf(vbuf, sizeof vbuf, "%.1f", visibility / 1000.0);
+            tl = append(tip, sizeof tip, tl, "Visibility: ");
+            tl = append(tip, sizeof tip, tl, vbuf);
+            tl = append(tip, sizeof tip, tl, " km\n");
+        }
+        struct tm st = {0};
+        if (sunrise > 0) {
+            time_t st_time = (time_t)sunrise;
+            localtime_r(&st_time, &st);
+            fmt_time(&st, use24, tbuf, sizeof tbuf);
+            tl = append(tip, sizeof tip, tl, "Sunrise: ");
+            tl = append(tip, sizeof tip, tl, tbuf);
+            tl = append(tip, sizeof tip, tl, "\n");
+        }
+        if (sunset > 0) {
+            time_t st_time = (time_t)sunset;
+            localtime_r(&st_time, &st);
+            fmt_time(&st, use24, tbuf, sizeof tbuf);
+            tl = append(tip, sizeof tip, tl, "Sunset: ");
+            tl = append(tip, sizeof tip, tl, tbuf);
+            tl = append(tip, sizeof tip, tl, "\n");
+        }
+        struct tm now_tm = {0};
+        time_t now_ts = time(NULL);
+        if (!localtime_r(&now_ts, &now_tm))
+            now_tm = (struct tm){0};
+        char upddate[16];
+        strftime(upddate, sizeof upddate, "%d/%m", &now_tm);
+        fmt_time(&now_tm, use24, tbuf, sizeof tbuf);
+        tl = append(tip, sizeof tip, tl, "Last updated: ");
+        tl = append(tip, sizeof tip, tl, upddate);
+        tl = append(tip, sizeof tip, tl, " ");
+        tl = append(tip, sizeof tip, tl, tbuf);
+    
+        char fquery[512];
+        build_query("/data/2.5/forecast", lat, lon, cfg->api_key, fahrenheit, lang,
+                    fquery, sizeof fquery);
+        struct day_forecast days[5];
+        int ndays = cfg->no_forecast ? 0 : fetch_forecast(HOST, PORT, fquery, days);
+        if (cfg->forecast_days > 0 && ndays > cfg->forecast_days)
+            ndays = cfg->forecast_days;
+        if (ndays > 0) {
+            /* Horizontal table: one column per day, one row per 3-hour step. */
+            char header[5][64];
+            char cell[5][8][32];
+            char label[8][36];
+            int colw[5];
+            int nrows = days[0].nblocks;
+            if (nrows > 8)
+                nrows = 8;
+            int lblw = 0;
+            for (int b = 0; b < nrows; b++) {
+                char ftbuf[32];
+                fmt_hour(&days[0].blocks[b].tmt, use24, ftbuf, sizeof ftbuf);
+                snprintf(label[b], sizeof label[b], "%s", ftbuf);
+                if ((int)utf8_charlen(label[b]) > lblw)
+                    lblw = (int)utf8_charlen(label[b]);
+            }
+            for (int d = 0; d < ndays; d++) {
+    #pragma GCC diagnostic push
+    #pragma GCC diagnostic ignored "-Wformat-nonliteral"
+                strftime(header[d], sizeof header[d], cfg->forecast_date_format, &days[d].tmt);
+    #pragma GCC diagnostic pop
+                colw[d] = (int)utf8_charlen(header[d]);
+                for (int b = 0; b < nrows; b++) {
+                    if (b < days[d].nblocks) {
+                        const struct forecast_block *blk = &days[d].blocks[b];
+                        if (blk->pop > 0 || cfg->rain_chance_always)
+                            snprintf(cell[d][b], sizeof cell[d][b], "%4d%s %s %d%%",
+                                     round_double(blk->temp), unit,
+                                     owm_lookup(blk->icon)->icon,
+                                     (int)(blk->pop * 100.0 + 0.5));
+                        else
+                            snprintf(cell[d][b], sizeof cell[d][b], "%4d%s %s",
+                                     round_double(blk->temp), unit,
+                                     owm_lookup(blk->icon)->icon);
+                    } else
+                        cell[d][b][0] = 0;
+                    if ((int)utf8_charlen(cell[d][b]) > colw[d])
+                        colw[d] = (int)utf8_charlen(cell[d][b]);
+                }
+            }
+            tl = append(tip, sizeof tip, tl, "\n");
+            tl = append(tip, sizeof tip, tl, "<span font_family='monospace'>");
+            char pad[64];
+            /* Header row: bold day headers, one column per day. The emoji in the
+             * cells render as a single cell, so the character count matches the
+             * rendered width. */
+            pad_left(pad, sizeof pad, "", lblw);
             tl = append(tip, sizeof tip, tl, pad);
             tl = append(tip, sizeof tip, tl, " ");
             for (int d = 0; d < ndays; d++) {
                 if (d > 0)
                     tl = append(tip, sizeof tip, tl, " ");
-                pad_left(pad, sizeof pad, cell[d][b], colw[d]);
+                pad_left(pad, sizeof pad, header[d], colw[d]);
+                tl = append(tip, sizeof tip, tl, "<b>");
                 tl = append(tip, sizeof tip, tl, pad);
+                tl = append(tip, sizeof tip, tl, "</b>");
             }
+            tl = append(tip, sizeof tip, tl, "\n");
+            for (int b = 0; b < nrows; b++) {
+                if (b > 0)
+                    tl = append(tip, sizeof tip, tl, "\n");
+                pad_left(pad, sizeof pad, label[b], lblw);
+                tl = append(tip, sizeof tip, tl, pad);
+                tl = append(tip, sizeof tip, tl, " ");
+                for (int d = 0; d < ndays; d++) {
+                    if (d > 0)
+                        tl = append(tip, sizeof tip, tl, " ");
+                    pad_left(pad, sizeof pad, cell[d][b], colw[d]);
+                    tl = append(tip, sizeof tip, tl, pad);
+                }
+            }
+            tl = append(tip, sizeof tip, tl, "</span>");
         }
-        tl = append(tip, sizeof tip, tl, "</span>");
-    }
+        }
 
     /* Render custom one-line format (wttr.in-style placeholders). */
     char text[1024] = "";
@@ -1691,7 +1695,7 @@ static void do_fetch(const struct config *cfg, int fahrenheit, int use24,
 int main(int argc, char **argv)
 {
     /* -1 = not set on the command line (fall back to the config file) */
-    int use24 = -1, fahrenheit = -1, rain_chance_always = -1, no_forecast = -1, plain = -1, once = 0;
+    int use24 = -1, fahrenheit = -1, rain_chance_always = -1, no_forecast = -1, plain = -1, no_tooltip = -1, once = 0;
     double interval = -1.0;
     char forecast_date_format[64] = "";
     char format[128] = "";
@@ -1776,6 +1780,8 @@ int main(int argc, char **argv)
             no_forecast = 1;
         } else if (!strcmp(argv[i], "--plain")) {
             plain = 1;
+        } else if (!strcmp(argv[i], "--no-tooltip")) {
+            no_tooltip = 1;
         } else if (!strcmp(argv[i], "--lat")) {
             if (i + 1 >= argc)
                 return 1;
@@ -1858,6 +1864,8 @@ int main(int argc, char **argv)
                 cfg.no_forecast = no_forecast;
             if (plain >= 0)
                 cfg.plain = plain;
+            if (no_tooltip >= 0)
+                cfg.no_tooltip = no_tooltip;
         }
         if (!reason && !cfg.location_ip) {
             if (!cfg.have_lat || !is_number(cfg.lat))

@@ -11,6 +11,7 @@ owmbar \- weather display for waybar
 [\fB\-\-format\fR FORMAT]
 [\fB\-\-plain\fR]
 [\fB\-\-no-forecast\fR]
+[\fB\-\-no-tooltip\fR]
 [\fB\-\-rain-chance\fR auto|always]
 [\fB\-\-c\fR | \fB\-\-config\fR PATH]
 [\fB\-\-lat\fR LAT]
@@ -99,6 +100,9 @@ format if set, otherwise the standard temperature/feels-like display.
 .TP
 .B \-\-no-forecast
 Do not show the forecast table.
+.TP
+.B \-\-no-tooltip
+Do not show the tooltip (and skip fetching the forecast).
 .TP
 .B \-\-rain-chance auto | always
 Show rain chance in every forecast cell (\fBalways\fB) or only when non-zero
