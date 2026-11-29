@@ -108,7 +108,7 @@ static void usage(void)
             "  --units celsius|fahrenheit     temperature units (default: celsius)\n"
             "  --time-format 24|12            24-hour (default) or 12-hour time\n"
             "  --lang CODE                    API language code (e.g. de, fr); defaults to system locale\n"
-            "  --interval SECONDS             refresh interval in seconds (default: 3600)\n"
+            "  --interval SECONDS             refresh interval in seconds (default: 3600; cannot be used with --once)\n"
             "  --timeout SECONDS              network timeout in seconds (default: 15)\n"
             "  -c, --config PATH            config file (default: ~/.config/owmbar/config)\n"
             "  --lat LAT                      latitude (requires --lon; overrides config)\n"
@@ -2411,6 +2411,11 @@ int main(int argc, char **argv)
             fprintf(stderr, "owmbar: unexpected argument: %s\n", argv[i]);
             return 1;
         }
+    }
+
+    if (once && interval >= 0) {
+        fprintf(stderr, "owmbar: --interval cannot be used with --once\n");
+        return 1;
     }
 
     if (refresh_forecast && !once) {
