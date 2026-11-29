@@ -118,8 +118,9 @@ int append_forecast_table(char *tip, size_t tip_sz, int tl,
         char ftbuf[32];
         fmt_hour(&days[0].blocks[b].tmt, use24, ftbuf, sizeof ftbuf);
         snprintf(label[b], sizeof label[b], "%s", ftbuf);
-        if ((int)utf8_charlen(label[b]) > lblw)
-            lblw = (int)utf8_charlen(label[b]);
+        int l = (int)utf8_charlen(label[b]);
+        if (l > lblw)
+            lblw = l;
     }
     /* High/low row: one row below the 3-hour steps. */
     int have_hl = 0;
@@ -129,14 +130,18 @@ int append_forecast_table(char *tip, size_t tip_sz, int tl,
             break;
         }
     }
-    if (have_hl && (int)utf8_charlen("H/L") > lblw)
-        lblw = (int)utf8_charlen("H/L");
+    if (have_hl) {
+        int l = (int)utf8_charlen("H/L");
+        if (l > lblw)
+            lblw = l;
+    }
     for (int d = 0; d < ndays; d++) {
     #pragma GCC diagnostic push
     #pragma GCC diagnostic ignored "-Wformat-nonliteral"
         strftime(header[d], sizeof header[d], cfg->forecast_date_format, &days[d].tmt);
     #pragma GCC diagnostic pop
         colw[d] = (int)utf8_charlen(header[d]);
+        int l;
         for (int b = 0; b < nrows; b++) {
             if (b < days[d].nblocks) {
                 const struct forecast_block *blk = &days[d].blocks[b];
@@ -156,8 +161,9 @@ int append_forecast_table(char *tip, size_t tip_sz, int tl,
                          owm_lookup(blk->icon)->icon, rain, precip);
             } else
                 cell[d][b][0] = 0;
-            if ((int)utf8_charlen(cell[d][b]) > colw[d])
-                colw[d] = (int)utf8_charlen(cell[d][b]);
+            l = (int)utf8_charlen(cell[d][b]);
+            if (l > colw[d])
+                colw[d] = l;
         }
         if (have_hl && days[d].ok_tmax && days[d].ok_tmin)
             snprintf(hlcell[d], sizeof hlcell[d], "%d%s/%d%s",
@@ -165,8 +171,9 @@ int append_forecast_table(char *tip, size_t tip_sz, int tl,
                      round_double(days[d].tmin), w->unit);
         else
             hlcell[d][0] = 0;
-        if ((int)utf8_charlen(hlcell[d]) > colw[d])
-            colw[d] = (int)utf8_charlen(hlcell[d]);
+        l = (int)utf8_charlen(hlcell[d]);
+        if (l > colw[d])
+            colw[d] = l;
     }
     tl = append(tip, tip_sz, tl, "\n");
     tl = append(tip, tip_sz, tl, "<span font_family='monospace'>");
