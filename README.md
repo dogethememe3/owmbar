@@ -10,9 +10,9 @@ last update time) plus a
 5-day forecast. It loops on its own, refreshing the data every hour
 (configurable via `--interval`).
 
-The forecast covers the next 5 days; each day lists all 3-hour blocks with
+The forecast covers up to 5 days (default: 3); each day lists all 3-hour blocks with
 the temperature and icon (and rain chance when non-zero, precipitation amount
-in mm when non-zero, wind gusts, and dew point). Each day starts from the first block after
+in mm when non-zero). Each day starts from the first block after
 midnight (the API grid is aligned to UTC, so the first block is not always
 00:00 in your local timezone). Times follow the `--time-format` option
 (24-hour or 12-hour).
@@ -35,7 +35,7 @@ config file (empty `api_key`, `location=ip`) are created automatically.
 | `interval`   | `3600`    | Refresh interval in seconds (max 86400) |
 | `timeout`    | `15`      | Network timeout in seconds for DNS resolution, connect and read/write (max 86400) |
 | `forecast-date-format` | `%a %d/%m` | Format of the forecast day header (strftime) |
-| `forecast-days`  | all       | Number of days shown in the tooltip forecast table (`0` hides it, 1–5); default shows all available days |
+| `forecast-days`  | `3`       | Number of days shown in the tooltip forecast table (`0` hides it, 1–5) |
 | `rain-chance`    | `auto`    | `auto` (default) or `always`; show rain chance in all forecast cells |
 | `format`       | (empty)   | Custom one-line format using wttr.in-style placeholders (e.g. `%c %t`); empty = default temp/feels-like display |
 | `tooltip-order`  | all (in order) | Comma-separated list of tooltip fields in display order (e.g. `wind,humidity,pressure`); unlisted fields are hidden; empty hides all measurement lines |

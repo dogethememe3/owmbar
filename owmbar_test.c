@@ -233,6 +233,83 @@ static void test_forecast_cache(void)
     cached_lon[0] = '\0';
 }
 
+static void test_forecast_table(void)
+{
+    /* The forecast table must fit within FORECAST_TABLE_MAX_WIDTH columns,
+     * otherwise lines wrap in the tooltip and break the grid. */
+    struct day_forecast days[3];
+    for (int d = 0; d < 3; d++) {
+        struct tm t;
+        memset(&t, 0, sizeof t);
+        t.tm_year = 2026 - 1900;
+        t.tm_mon = 10; /* November */
+        t.tm_mday = 30;
+        t.tm_hour = 1;
+        time_t ts = mktime(&t) + (time_t)d * 86400;
+        localtime_r(&ts, &days[d].tmt);
+        days[d].nblocks = 8;
+        for (int b = 0; b < 8; b++) {
+            struct forecast_block *blk = &days[d].blocks[b];
+            blk->temp = d == 0 ? -9.0 : d == 1 ? -6.0 : -3.0;
+            blk->pop = (d == 1 && b == 0) ? 0.3 : 0.0;
+            blk->pod = (d == 2 && b == 4) ? 0.5 : 0.0;
+            snprintf(blk->icon, sizeof blk->icon, "%s", "01d");
+            blk->tmt.tm_hour = 1 + 3 * b;
+        }
+    }
+
+    struct config cfg = {0};
+    strcpy(cfg.forecast_date_format, "%a %d/%m");
+
+    struct weather w = {0};
+    w.unit = "°C";
+
+    char tip[4096];
+    append_forecast_table(tip, sizeof tip, 0, days, 3, 1, &cfg, &w);
+    tip[sizeof tip - 1] = '\0';
+
+    /* Strip HTML tags so the measured width matches the rendered width. */
+    char plain[4096];
+    size_t o = 0;
+    for (const char *p = tip; *p; p++) {
+        if (*p == '<') {
+            while (*p && *p != '>')
+                p++;
+            continue; /* skip the tag including '>' */
+        }
+        plain[o++] = *p;
+    }
+    plain[o] = '\0';
+
+    const char *labels[8] = {"01", "04", "07", "10", "13", "16", "19", "22"};
+    char *line = strtok(plain, "\n");
+    int nlines = 0;
+    while (line != NULL) {
+        nlines++;
+        CHECK((int)utf8_charlen(line) <= FORECAST_TABLE_MAX_WIDTH);
+        if (nlines == 1) {
+            /* Header row contains every day's date. */
+            CHECK(strstr(line, "30/11") != NULL);
+            CHECK(strstr(line, "01/12") != NULL);
+            CHECK(strstr(line, "02/12") != NULL);
+        } else {
+            const char *label = labels[nlines - 2];
+            size_t ll = strlen(label);
+            CHECK(strncmp(line, label, ll) == 0 && line[ll] == ' ');
+            /* Every day's column must be non-empty on every row. */
+            CHECK(strstr(line, "-9°C") != NULL);
+            CHECK(strstr(line, "-6°C") != NULL);
+            CHECK(strstr(line, "-3°C") != NULL);
+            if (nlines == 2)
+                CHECK(strstr(line, "30%") != NULL); /* rain chance */
+            if (nlines == 6)
+                CHECK(strstr(line, "0.5mm") != NULL); /* precipitation */
+        }
+        line = strtok(NULL, "\n");
+    }
+    CHECK(nlines == 9); /* header + one row per 3-hour step */
+}
+
 static void *raise_sigusr1_to_main(void *arg)
 {
     pthread_t main_tid = *(pthread_t *)arg;
@@ -299,7 +376,7 @@ static void test_bad_values(void)
     CHECK(load_config(path, &cfg) == 0);
     CHECK(cfg.fahrenheit == 0); /* units=farenheit not applied */
     CHECK(cfg.interval == 3600.0); /* interval=inf not applied */
-    CHECK(cfg.forecast_days == 0 && cfg.no_forecast == 0); /* forecast-days=7 not applied */
+    CHECK(cfg.forecast_days == 3 && cfg.no_forecast == 0); /* forecast-days=7 not applied, default kept */
     CHECK(cfg.timeout_s == 15); /* timeout=abc not applied, default kept */
 
     struct config cfg2 = {0};
@@ -426,6 +503,7 @@ int main(void)
     test_pad_left();
     test_fmt_unix();
     test_forecast_cache();
+    test_forecast_table();
     test_sleep_seconds();
     test_dechunk();
     test_bad_values();

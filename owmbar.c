@@ -215,7 +215,7 @@ struct config {
     double interval; /* refresh interval in seconds (default 3600) */
     int timeout_s;   /* network timeout in seconds (default 15) */
     char forecast_date_format[64]; /* strftime format of the forecast day header */
-    int forecast_days; /* days shown in the forecast table (default 0 = all) */
+    int forecast_days; /* days shown in the forecast table (default 3) */
     int rain_chance_always; /* 1 = always show rain chance in forecast cells */
     int no_forecast;   /* 1 = do not show the forecast table */
     int refresh_forecast; /* 1 = bypass the forecast cache this cycle (set on SIGUSR1) */
@@ -292,7 +292,7 @@ static int load_config(const char *path, struct config *cfg)
     cfg->use24 = 1;       /* default: 24h */
     cfg->interval = 3600.0; /* default: 1 hour */
     cfg->timeout_s = 15;   /* default: 15 seconds */
-    cfg->forecast_days = 0; /* default: all days */
+    cfg->forecast_days = 3; /* default: 3 days */
     cfg->tooltip_nfields = TOOLTIP_NFIELDS; /* default: all fields, in order */
     for (int i = 0; i < TOOLTIP_NFIELDS; i++)
         cfg->tooltip_order[i] = i;
@@ -452,7 +452,7 @@ static int ensure_config(const char *path)
         "# time-format=24|12\n"
         "# lang=<code>  # language for API descriptions (default: system locale)\n"
         "# interval=3600\n"
-        "# forecast-days=1-5 (0 = no forecast)\n"
+        "# forecast-days=1-5 (default: 3, 0 = no forecast)\n"
         "# format=%c %t\n"
         "# tooltip-order=wind,humidity,pressure,visibility,cloud-cover,high-low,sunrise,sunset\n";
     if (write(fd, tmpl, sizeof tmpl - 1) < 0) {
@@ -1312,9 +1312,6 @@ struct forecast_block {
     double temp;
     double pop; /* probability of precipitation (0-1) */
     double pod; /* precipitation amount (mm) */
-    double gust; /* wind gust speed */
-    double dew; /* dew point temperature */
-    int ok_gust, ok_dew;
     char icon[16];
 };
 
@@ -1426,10 +1423,6 @@ static int fetch_forecast(const char *host, const char *port, const char *path,
                 json_obj_num(el, "pop", &blk->pop);
                 blk->pod = 0;
                 json_obj_num(el, "pod", &blk->pod);
-                blk->gust = 0;
-                blk->ok_gust = json_obj_num(json_obj_get(el, "wind"), "gust", &blk->gust) == 0;
-                blk->dew = 0;
-                blk->ok_dew = json_obj_num(json_obj_get(el, "main"), "dew_point", &blk->dew) == 0;
                 snprintf(blk->icon, sizeof blk->icon, "%s", icon ? icon : "");
                 all[i].nblocks++;
             }
@@ -1766,6 +1759,97 @@ static int resolve_location(const struct config *cfg, char *lat, size_t lat_sz,
     return 0;
 }
 
+/* Maximum rendered width of a forecast table line, in columns; keeps lines
+ * from wrapping in the tooltip and breaking the grid. */
+#define FORECAST_TABLE_MAX_WIDTH 60
+
+/* Render the forecast table (one column per day, one row per 3-hour step)
+ * into tip and return the new position. */
+static int append_forecast_table(char *tip, size_t tip_sz, int tl,
+                                 const struct day_forecast *days, int ndays,
+                                 int use24, const struct config *cfg,
+                                 const struct weather *w)
+{
+    /* Horizontal table: one column per day, one row per 3-hour step. */
+    char header[5][64];
+    char cell[5][8][64];
+    char label[8][36];
+    int colw[5];
+    int nrows = days[0].nblocks;
+    if (nrows > 8)
+        nrows = 8;
+    int lblw = 0;
+    for (int b = 0; b < nrows; b++) {
+        char ftbuf[32];
+        fmt_hour(&days[0].blocks[b].tmt, use24, ftbuf, sizeof ftbuf);
+        snprintf(label[b], sizeof label[b], "%s", ftbuf);
+        if ((int)utf8_charlen(label[b]) > lblw)
+            lblw = (int)utf8_charlen(label[b]);
+    }
+    for (int d = 0; d < ndays; d++) {
+    #pragma GCC diagnostic push
+    #pragma GCC diagnostic ignored "-Wformat-nonliteral"
+        strftime(header[d], sizeof header[d], cfg->forecast_date_format, &days[d].tmt);
+    #pragma GCC diagnostic pop
+        colw[d] = (int)utf8_charlen(header[d]);
+        for (int b = 0; b < nrows; b++) {
+            if (b < days[d].nblocks) {
+                const struct forecast_block *blk = &days[d].blocks[b];
+                char rain[8] = "", precip[16] = "";
+                if (blk->pop > 0 || cfg->rain_chance_always)
+                    snprintf(rain, sizeof rain, " %d%%",
+                             (int)(blk->pop * 100.0 + 0.5));
+                if (blk->pod > 0) {
+                    if (blk->pod < 1.0)
+                        snprintf(precip, sizeof precip, " %.1fmm", blk->pod);
+                    else
+                        snprintf(precip, sizeof precip, " %dmm",
+                                 (int)(blk->pod + 0.5));
+                }
+                snprintf(cell[d][b], sizeof cell[d][b], "%4d%s %s%s%s",
+                         round_double(blk->temp), w->unit,
+                         owm_lookup(blk->icon)->icon, rain, precip);
+            } else
+                cell[d][b][0] = 0;
+            if ((int)utf8_charlen(cell[d][b]) > colw[d])
+                colw[d] = (int)utf8_charlen(cell[d][b]);
+        }
+    }
+    tl = append(tip, tip_sz, tl, "\n");
+    tl = append(tip, tip_sz, tl, "<span font_family='monospace'>");
+    char pad[64];
+    /* Header row: bold day headers, one column per day. The emoji in the
+     * cells render as a single cell, so the character count matches the
+     * rendered width. */
+    pad_left(pad, sizeof pad, "", lblw);
+    tl = append(tip, tip_sz, tl, pad);
+    tl = append(tip, tip_sz, tl, " ");
+    for (int d = 0; d < ndays; d++) {
+        if (d > 0)
+            tl = append(tip, tip_sz, tl, " ");
+        pad_left(pad, sizeof pad, header[d], colw[d]);
+        tl = append(tip, tip_sz, tl, "<b>");
+        tl = append(tip, tip_sz, tl, pad);
+        tl = append(tip, tip_sz, tl, "</b>");
+    }
+    tl = append(tip, tip_sz, tl, "\n");
+    for (int b = 0; b < nrows; b++) {
+        if (b > 0)
+            tl = append(tip, tip_sz, tl, "\n");
+        pad_left(pad, sizeof pad, label[b], lblw);
+        tl = append(tip, tip_sz, tl, pad);
+        tl = append(tip, tip_sz, tl, " ");
+        for (int d = 0; d < ndays; d++) {
+            if (d > 0)
+                tl = append(tip, tip_sz, tl, " ");
+            pad_left(pad, sizeof pad, cell[d][b], colw[d]);
+            tl = append(tip, tip_sz, tl, pad);
+        }
+    }
+    tl = append(tip, tip_sz, tl, "</span>");
+    return tl;
+}
+
 /* Build the tooltip (description, measurements, last updated and forecast
  * table). No-op when the tooltip is disabled or in plain mode. */
 static void build_tooltip(const struct config *cfg, int fahrenheit, int use24,
@@ -1886,89 +1970,8 @@ static void build_tooltip(const struct config *cfg, int fahrenheit, int use24,
     }
     if (cfg->forecast_days > 0 && ndays > cfg->forecast_days)
         ndays = cfg->forecast_days;
-    if (ndays > 0) {
-        /* Horizontal table: one column per day, one row per 3-hour step. */
-        char header[5][64];
-        char cell[5][8][64];
-        char label[8][36];
-        int colw[5];
-        int nrows = days[0].nblocks;
-        if (nrows > 8)
-            nrows = 8;
-        int lblw = 0;
-        for (int b = 0; b < nrows; b++) {
-            char ftbuf[32];
-            fmt_hour(&days[0].blocks[b].tmt, use24, ftbuf, sizeof ftbuf);
-            snprintf(label[b], sizeof label[b], "%s", ftbuf);
-            if ((int)utf8_charlen(label[b]) > lblw)
-                lblw = (int)utf8_charlen(label[b]);
-        }
-        for (int d = 0; d < ndays; d++) {
-    #pragma GCC diagnostic push
-    #pragma GCC diagnostic ignored "-Wformat-nonliteral"
-            strftime(header[d], sizeof header[d], cfg->forecast_date_format, &days[d].tmt);
-    #pragma GCC diagnostic pop
-            colw[d] = (int)utf8_charlen(header[d]);
-            for (int b = 0; b < nrows; b++) {
-                if (b < days[d].nblocks) {
-                    const struct forecast_block *blk = &days[d].blocks[b];
-                    char rain[8] = "", precip[16] = "", gust[16] = "", dew[16] = "";
-                    if (blk->pop > 0 || cfg->rain_chance_always)
-                        snprintf(rain, sizeof rain, " %d%%",
-                                 (int)(blk->pop * 100.0 + 0.5));
-                    if (blk->pod > 0) {
-                        if (blk->pod < 1.0)
-                            snprintf(precip, sizeof precip, " %.1fmm", blk->pod);
-                        else
-                            snprintf(precip, sizeof precip, " %dmm",
-                                     (int)(blk->pod + 0.5));
-                    }
-                    if (blk->ok_gust)
-                        snprintf(gust, sizeof gust, " %.1f %s", blk->gust, w->wind_unit);
-                    if (blk->ok_dew)
-                        snprintf(dew, sizeof dew, " %d%s", round_double(blk->dew), w->unit);
-                    snprintf(cell[d][b], sizeof cell[d][b], "%4d%s %s%s%s%s%s",
-                             round_double(blk->temp), w->unit,
-                             owm_lookup(blk->icon)->icon, rain, precip, gust, dew);
-                } else
-                    cell[d][b][0] = 0;
-                if ((int)utf8_charlen(cell[d][b]) > colw[d])
-                    colw[d] = (int)utf8_charlen(cell[d][b]);
-            }
-        }
-        tl = append(tip, tip_sz, tl, "\n");
-        tl = append(tip, tip_sz, tl, "<span font_family='monospace'>");
-        char pad[64];
-        /* Header row: bold day headers, one column per day. The emoji in the
-         * cells render as a single cell, so the character count matches the
-         * rendered width. */
-        pad_left(pad, sizeof pad, "", lblw);
-        tl = append(tip, tip_sz, tl, pad);
-        tl = append(tip, tip_sz, tl, " ");
-        for (int d = 0; d < ndays; d++) {
-            if (d > 0)
-                tl = append(tip, tip_sz, tl, " ");
-            pad_left(pad, sizeof pad, header[d], colw[d]);
-            tl = append(tip, tip_sz, tl, "<b>");
-            tl = append(tip, tip_sz, tl, pad);
-            tl = append(tip, tip_sz, tl, "</b>");
-        }
-        tl = append(tip, tip_sz, tl, "\n");
-        for (int b = 0; b < nrows; b++) {
-            if (b > 0)
-                tl = append(tip, tip_sz, tl, "\n");
-            pad_left(pad, sizeof pad, label[b], lblw);
-            tl = append(tip, tip_sz, tl, pad);
-            tl = append(tip, tip_sz, tl, " ");
-            for (int d = 0; d < ndays; d++) {
-                if (d > 0)
-                    tl = append(tip, tip_sz, tl, " ");
-                pad_left(pad, sizeof pad, cell[d][b], colw[d]);
-                tl = append(tip, tip_sz, tl, pad);
-            }
-        }
-        tl = append(tip, tip_sz, tl, "</span>");
-    }
+    if (ndays > 0)
+        tl = append_forecast_table(tip, tip_sz, tl, days, ndays, use24, cfg, w);
 }
 
 /* Render the one-line text (custom format or default temperature display). */

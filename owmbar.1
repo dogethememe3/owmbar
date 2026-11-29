@@ -36,9 +36,9 @@ JSON per refresh, suitable for waybar custom-script modules:
 The bar text contains the temperature only; the weather icon is rendered as a separate element ({icon}, resolved from format-icons via the alt value); the tooltip
 contains the description (with the city name), wind, humidity, pressure,
 visibility, cloud cover, today's high/low, sunrise, sunset, last update time,
-and a 5-day forecast rendered as a horizontal table: one
+and a forecast (up to 5 days, default 3) rendered as a horizontal table: one
 column per day (with the day name and date as the header) and one row per
-3-hour block (with the time as the label), each cell holding the temperature and weather icon (and rain chance when non-zero, precipitation amount in mm when non-zero, wind gusts, and dew point),
+3-hour block (with the time as the label), each cell holding the temperature and weather icon (and rain chance when non-zero, precipitation amount in mm when non-zero),
 wrapped in a monospace font so the columns stay aligned. The \fBfeels_like\fR and \fBwind\fR keys carry the
 feels-like temperature and wind speed as formatted strings with units, so they can be used directly in waybar formats;
 \fBwind\fR is an empty string when unavailable or zero.
@@ -206,7 +206,7 @@ Default: \fB%a %d/%m\fB (e.g. "Sat 29/11").
 .TP
 .B forecast-days
 Number of days shown in the tooltip forecast table (\fB1\fB to \fB5\fB);
-\fB0\fB hides the table. Default: all available days (up to \fB5\fB).
+\fB0\fB hides the table. Default: \fB3\fB.
 .TP
 .B rain-chance
 \fBauto\fB (default) or \fBalways\fB. Show rain chance in every forecast cell,
