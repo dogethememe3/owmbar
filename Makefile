@@ -20,11 +20,11 @@ MAN1DIR = $(MANDIR)/man1
 
 all: owmbar
 
-owmbar: owmbar.c
-	$(CC) $(CFLAGS) $(HARDEN_CFLAGS) -o $@ $< $(LDFLAGS) $(HARDEN_LDFLAGS) $(LDLIBS)
+owmbar: owmbar.c lookup.c json.c net.c config.c location.c forecast.c time.c str.c tooltip.c
+	$(CC) $(CFLAGS) $(HARDEN_CFLAGS) -o $@ $^ $(LDFLAGS) $(HARDEN_LDFLAGS) $(LDLIBS)
 
 check:
-	$(CC) $(CFLAGS) $(HARDEN_CFLAGS) -Wno-unused-function -Wno-unused-variable -o owmbar-test owmbar_test.c $(LDFLAGS) $(HARDEN_LDFLAGS) $(LDLIBS) && ./owmbar-test
+	$(CC) $(CFLAGS) $(HARDEN_CFLAGS) -Wno-unused-function -Wno-unused-variable -o owmbar-test tests.c $(LDFLAGS) $(HARDEN_LDFLAGS) $(LDLIBS) && ./owmbar-test
 
 install: owmbar owmbar.1
 	install -d $(BINDIR)

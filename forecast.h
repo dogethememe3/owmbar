@@ -1,0 +1,34 @@
+/* 5-day forecast fetching and in-memory cache. */
+#ifndef OWMBAR_FORECAST_H
+#define OWMBAR_FORECAST_H
+
+#include <time.h>
+
+struct forecast_block {
+    struct tm tmt;
+    double temp;
+    double pop; /* probability of precipitation (0-1) */
+    double pod; /* precipitation amount (mm) */
+    char icon[16];
+};
+
+struct day_forecast {
+    char date[11]; /* YYYY-MM-DD */
+    struct tm tmt; /* local time of the first block (for the day header) */
+    int nblocks;
+    struct forecast_block blocks[8];
+};
+
+/* In-memory cache of the forecast; the API's grid updates every 3 hours, so
+ * most hourly refreshes would refetch identical data. */
+extern struct day_forecast cached_days[5];
+extern int cached_ndays;
+extern time_t cached_at;
+extern int cached_fahrenheit;
+extern char cached_lat[32], cached_lon[32];
+
+int forecast_cache_valid(const char *lat, const char *lon, int fahrenheit);
+int fetch_forecast(const char *host, const char *port, const char *path,
+                   struct day_forecast *days, int timeout_s);
+
+#endif

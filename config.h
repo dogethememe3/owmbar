@@ -1,0 +1,53 @@
+/* Config file parsing and settings. */
+#ifndef OWMBAR_CONFIG_H
+#define OWMBAR_CONFIG_H
+
+#include <stddef.h>
+
+/* Tooltip measurement fields, in default display order. */
+enum tooltip_field {
+    TOOLTIP_WIND = 0,
+    TOOLTIP_HUMIDITY,
+    TOOLTIP_PRESSURE,
+    TOOLTIP_VISIBILITY,
+    TOOLTIP_CLOUD_COVER,
+    TOOLTIP_HIGH_LOW,
+    TOOLTIP_SUNRISE,
+    TOOLTIP_SUNSET,
+    TOOLTIP_NFIELDS
+};
+
+struct config {
+    char api_key[128];
+    char lat[32];
+    char lon[32];
+    int have_key, have_lat, have_lon;
+    int location_ip; /* 1 = resolve from IP (default), 0 = use lat/lon */
+    int fahrenheit;  /* 1 = fahrenheit, 0 = celsius (default) */
+    int use24;       /* 1 = 24h (default), 0 = 12h */
+    char lang[8];    /* API language code (from config) */
+    int have_lang;   /* 1 = lang set in config file */
+    double interval; /* refresh interval in seconds (default 3600) */
+    int timeout_s;   /* network timeout in seconds (default 15) */
+    char forecast_date_format[64]; /* strftime format of the forecast day header */
+    int forecast_days; /* days shown in the forecast table (default 3) */
+    int rain_chance_always; /* 1 = always show rain chance in forecast cells */
+    int no_forecast;   /* 1 = do not show the forecast table */
+    int refresh_forecast; /* 1 = bypass the forecast cache this cycle (set on SIGUSR1) */
+    char format[128];  /* custom one-line format (wttr.in-style); empty = default */
+    int plain;         /* 1 = print plain text instead of JSON */
+    int no_tooltip;    /* 1 = do not show the tooltip */
+    /* Tooltip measurement fields in display order (indices into
+     * tooltip_field_names[]); unlisted fields are hidden. */
+    int tooltip_order[TOOLTIP_NFIELDS];
+    int tooltip_nfields;
+};
+
+int load_config(const char *path, struct config *cfg);
+int is_number(const char *s);
+int parse_tooltip_order(const char *val, int *order, int *nfields);
+void resolve_lang(const struct config *cfg, char *out, size_t outsz);
+int ensure_config(const char *path);
+int mkdir_parents(const char *path);
+
+#endif

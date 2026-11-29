@@ -1,0 +1,53 @@
+#define _POSIX_C_SOURCE 200809
+#include <stdio.h>
+#include <time.h>
+
+#include "time.h"
+
+/* 12-hour value (1-12) and AM/PM marker for tm; the marker is taken from the
+ * current LC_TIME locale so it follows the system language */
+static void fmt_12h(const struct tm *tm, int *hour_out, char *ampm, size_t ampm_n)
+{
+    int h = tm->tm_hour % 12;
+    if (h == 0)
+        h = 12;
+    if (strftime(ampm, ampm_n, "%p", tm) == 0 || !ampm[0])
+        snprintf(ampm, ampm_n, "%s", tm->tm_hour >= 12 ? "PM" : "AM");
+    *hour_out = h;
+}
+
+/* "14:35" (24h) or "2:35 PM" (12h) from a local time */
+void fmt_time(const struct tm *tm, int use24, char *out, size_t n)
+{
+    if (use24)
+        snprintf(out, n, "%02d:%02d", tm->tm_hour, tm->tm_min);
+    else {
+        int h;
+        char ampm[16];
+        fmt_12h(tm, &h, ampm, sizeof ampm);
+        snprintf(out, n, "%d:%02d %s", h, tm->tm_min, ampm);
+    }
+}
+
+/* Format a Unix timestamp as a local time string ("14:35" or "2:35 PM"). */
+void fmt_unix(time_t ts, int use24, char *out, size_t n)
+{
+    struct tm tm;
+    if (!localtime_r(&ts, &tm))
+        out[0] = 0;
+    else
+        fmt_time(&tm, use24, out, n);
+}
+
+/* "01" (24h) or "1 AM" (12h) — hour only, for forecast row labels */
+void fmt_hour(const struct tm *tm, int use24, char *out, size_t n)
+{
+    if (use24)
+        snprintf(out, n, "%02d", tm->tm_hour);
+    else {
+        int h;
+        char ampm[16];
+        fmt_12h(tm, &h, ampm, sizeof ampm);
+        snprintf(out, n, "%d %s", h, ampm);
+    }
+}

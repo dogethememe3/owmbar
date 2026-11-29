@@ -1,7 +1,17 @@
 /* Test suite for owmbar. Not compiled by default; built and run by
- * `make check`. Includes owmbar.c so the tests can reach its static
- * functions; OWMBAR_TEST excludes the production main() from the include. */
+ * `make check`. Includes all module sources so the tests can reach their
+ * static functions; OWMBAR_TEST excludes the production main() from the
+ * include. */
 #define OWMBAR_TEST
+#include "lookup.c"
+#include "json.c"
+#include "net.c"
+#include "config.c"
+#include "location.c"
+#include "forecast.c"
+#include "time.c"
+#include "str.c"
+#include "tooltip.c"
 #include "owmbar.c"
 
 /* --- tests (make check) ------------------------------------------------- */
