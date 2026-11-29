@@ -55,7 +55,7 @@ Example:
 
 ## Usage
 
-    owmbar [--units celsius|fahrenheit] [--time-format 24|12] [--lang CODE] [--rain-chance auto|always] [--no-forecast] [--refresh] [--no-tooltip] [--forecast-date-format FORMAT] [--format FORMAT] [--plain] [--interval SECONDS] [--timeout SECONDS] [--lat LAT] [--lon LON] [-c, --config PATH] [--once] [--no-errors] [-F, --fahrenheit] [-A, --ampm] [-h, --help]
+    owmbar [--units celsius|fahrenheit] [--time-format 24|12] [--lang CODE] [--rain-chance auto|always] [--no-forecast] [--refresh] [--no-tooltip] [--forecast-date-format FORMAT] [--format FORMAT] [--plain] [--interval SECONDS] [--timeout SECONDS] [--lat LAT] [--lon LON] [-c, --config PATH] [--once] [--no-errors] [-h, --help]
 
 The current weather is refetched every cycle, but the forecast table is cached
 for 3 hours (matching the API's grid update interval) to avoid redundant API

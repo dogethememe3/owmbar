@@ -26,7 +26,7 @@
  *        [--lang CODE] [--interval SECONDS] [--timeout SECONDS] [--config PATH]
  *        [--lat LAT] [--lon LON] [--forecast-date-format FORMAT]
  *        [--format FORMAT] [--plain] [--no-forecast] [--refresh] [--no-tooltip]
- *        [--tooltip-order LIST] [--rain-chance auto|always] [--once] [-F] [-A] [-h]
+ *        [--tooltip-order LIST] [--rain-chance auto|always] [--once] [-h]
  */
 #define _POSIX_C_SOURCE 200809
 #include <ctype.h>
@@ -67,7 +67,7 @@ static const char *compass[16] = {
 static void usage(void)
 {
     fprintf(stderr,
-            "usage: owmbar [-F] [-A] [--units celsius|fahrenheit] "
+            "usage: owmbar [--units celsius|fahrenheit] "
             "[--time-format 24|12] [--lang CODE] [--config PATH] [-h]\n"
             "  --units celsius|fahrenheit     temperature units (default: celsius)\n"
             "  --time-format 24|12            24-hour (default) or 12-hour time\n"
@@ -87,8 +87,6 @@ static void usage(void)
             "  --rain-chance auto|always      always show rain chance in the forecast table\n"
             "  --once                         fetch once and exit\n"
             "  --no-errors                    do not print any error output\n"
-            "  -F                             fahrenheit\n"
-            "  -A                             12-hour (AM/PM) time\n"
             "  -h, --help                     show this help\n");
 }
 
@@ -534,10 +532,6 @@ int main(int argc, char **argv)
             once = 1;
         } else if (!strcmp(argv[i], "--no-errors")) {
             no_errors = 1;
-        } else if (!strcmp(argv[i], "-F") || !strcmp(argv[i], "--fahrenheit")) {
-            fahrenheit = 1;
-        } else if (!strcmp(argv[i], "-A") || !strcmp(argv[i], "--ampm")) {
-            use24 = 0;
         } else if (!strcmp(argv[i], "-h") || !strcmp(argv[i], "--help")) {
             usage();
             return 0;
