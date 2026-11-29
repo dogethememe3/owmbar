@@ -493,6 +493,18 @@ static void test_warn_once_overflow(void)
     remove(path);
 }
 
+static void test_iso_country_name(void)
+{
+    CHECK(strcmp(iso_country_name("PL"), "Poland") == 0);
+    CHECK(strcmp(iso_country_name("US"), "United States") == 0);
+    CHECK(strcmp(iso_country_name("TW"), "Taiwan") == 0);
+    /* Unknown code falls back to the raw code. */
+    CHECK(strcmp(iso_country_name("XX"), "XX") == 0);
+    /* Empty or NULL input is returned unchanged. */
+    CHECK(iso_country_name("") == "");
+    CHECK(iso_country_name(NULL) == NULL);
+}
+
 int main(void)
 {
     test_json_parse();
@@ -504,6 +516,7 @@ int main(void)
     test_fmt_unix();
     test_forecast_cache();
     test_forecast_table();
+    test_iso_country_name();
     test_sleep_seconds();
     test_dechunk();
     test_bad_values();
