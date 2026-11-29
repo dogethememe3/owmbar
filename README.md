@@ -59,8 +59,9 @@ Example:
 
 The current weather is refetched every cycle, but the forecast table is cached
 for 3 hours (matching the API's grid update interval) to avoid redundant API
-calls; pass `--refresh` to bypass the cache and refetch the forecast on every
-cycle.
+calls. To force a fresh forecast in a running instance, run `owmbar --refresh`
+(it signals the instance to refetch immediately and then exits); with
+`--once` the flag has no effect.
 
 Intended use is as a Waybar custom module:
 

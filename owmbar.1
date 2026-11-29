@@ -118,9 +118,9 @@ format if set, otherwise the standard temperature/feels-like display.
 Do not show the forecast table.
 .TP
 .B \-\-refresh
-Refetch the forecast on every cycle, bypassing the 3-hour cache. The current
-weather is already refetched on every cycle; this option only affects the
-forecast table in the tooltip.
+Signal the running owmbar instance to refetch all data immediately (including
+the cached forecast) and exit. The signaled instance returns to normal caching
+after that refresh. Has no effect when combined with \fB\-\-once\fR.
 .TP
 .B \-\-no-tooltip
 Do not show the tooltip (and skip fetching the forecast).

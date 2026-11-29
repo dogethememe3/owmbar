@@ -30,6 +30,7 @@
  */
 #define _POSIX_C_SOURCE 200809
 #include <ctype.h>
+#include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>
 #include <limits.h>
@@ -38,6 +39,7 @@
 #include <netdb.h>
 #include <poll.h>
 #include <pthread.h>
+#include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -115,7 +117,7 @@ static void usage(void)
             "  --format FORMAT              custom one-line format (wttr.in-style, e.g. %%c %%t)\n"
             "  --plain                        print plain text instead of JSON\n"
             "  --no-forecast                do not show the forecast table\n"
-            "  --refresh                      refetch the forecast every cycle, bypassing the 3-hour cache\n"
+            "  --refresh                      signal the running instance to refresh immediately and exit\n"
             "  --no-tooltip                 do not show the tooltip\n"
             "  --tooltip-order LIST         comma-separated tooltip fields in display order (default: all)\n"
             "  --rain-chance auto|always      always show rain chance in the forecast table\n"
@@ -216,7 +218,7 @@ struct config {
     int forecast_days; /* days shown in the forecast table (default 0 = all) */
     int rain_chance_always; /* 1 = always show rain chance in forecast cells */
     int no_forecast;   /* 1 = do not show the forecast table */
-    int refresh_forecast; /* 1 = refetch the forecast every cycle, bypassing the cache */
+    int refresh_forecast; /* 1 = bypass the forecast cache this cycle (set on SIGUSR1) */
     char format[128];  /* custom one-line format (wttr.in-style); empty = default */
     int plain;         /* 1 = print plain text instead of JSON */
     int no_tooltip;    /* 1 = do not show the tooltip */
@@ -236,6 +238,16 @@ static int n_warned_bad = 0;
 
 /* --no-errors: suppress all error output. */
 static int no_errors = 0;
+
+/* Set by the SIGUSR1 handler (sent by `owmbar --refresh`): the next refresh
+ * cycle refetches immediately instead of using the cached forecast. */
+static volatile sig_atomic_t refresh_requested = 0;
+
+static void on_refresh_signal(int sig)
+{
+    (void)sig;
+    refresh_requested = 1;
+}
 
 /* Warn once per invalid config value (config is reloaded every refresh
  * cycle); suppress when the table is full. */
@@ -1597,13 +1609,19 @@ static void emit_error(int plain, const char *reason)
     fflush(stdout);
 }
 
-static void sleep_seconds(double secs)
+/* Sleep for secs seconds, returning early if *wake is set by a signal. */
+static void sleep_seconds(double secs, volatile sig_atomic_t *wake)
 {
-    struct timespec ts;
+    if (wake && *wake)
+        return;
+    struct timespec ts = {0};
     ts.tv_sec = (time_t)secs;
     ts.tv_nsec = (long)((secs - ts.tv_sec) * 1000000000.0);
-    while (nanosleep(&ts, &ts) == -1 && errno == EINTR)
-        ;
+    while (nanosleep(&ts, &ts) == -1) {
+        if (errno != EINTR || !wake || !*wake)
+            continue;
+        break;
+    }
 }
 
 /* File-scope storage for DNS results: the detached resolver thread writes
@@ -2056,7 +2074,7 @@ static void do_fetch(const struct config *cfg, int fahrenheit, int use24)
         if (!retry)
             break;
         if (attempt + 1 < 3)
-            sleep_seconds(status == 429 ? 60.0 : 5.0);
+            sleep_seconds(status == 429 ? 60.0 : 5.0, NULL);
     }
     if (rc == -1) {
         emit_error(cfg->plain, "cannot connect to api.openweathermap.org");
@@ -2198,10 +2216,44 @@ static void do_fetch(const struct config *cfg, int fahrenheit, int use24)
 }
 
 #ifndef OWMBAR_TEST
+/* Signal all running instances of this binary (SIGUSR1) so they refetch
+ * immediately; returns 0 if at least one was signaled, -1 if none found. */
+static int signal_running_owmbar(void)
+{
+    char self_exe[PATH_MAX];
+    ssize_t n = readlink("/proc/self/exe", self_exe, sizeof self_exe - 1);
+    if (n < 0 || (size_t)n >= sizeof self_exe)
+        return -1;
+    self_exe[n] = '\0';
+
+    DIR *d = opendir("/proc");
+    if (!d)
+        return -1;
+    int signaled = 0;
+    struct dirent *ent;
+    while ((ent = readdir(d)) != NULL) {
+        char *end;
+        long pid = strtol(ent->d_name, &end, 10);
+        if (end == ent->d_name || *end != 0 || pid <= 0 || pid == getpid())
+            continue;
+        char exe_path[PATH_MAX + 16];
+        snprintf(exe_path, sizeof exe_path, "/proc/%ld/exe", pid);
+        char exe[PATH_MAX];
+        n = readlink(exe_path, exe, sizeof exe - 1);
+        if (n < 0 || (size_t)n >= sizeof exe)
+            continue; /* process vanished or exe not readable */
+        exe[n] = '\0';
+        if (strcmp(exe, self_exe) == 0 && kill((pid_t)pid, SIGUSR1) == 0)
+            signaled++;
+    }
+    closedir(d);
+    return signaled > 0 ? 0 : -1;
+}
+
 int main(int argc, char **argv)
 {
     /* -1 = not set on the command line (fall back to the config file) */
-    int use24 = -1, fahrenheit = -1, rain_chance_always = -1, no_forecast = -1, refresh_forecast = -1, plain = -1, no_tooltip = -1, once = 0;
+    int use24 = -1, fahrenheit = -1, rain_chance_always = -1, no_forecast = -1, refresh_forecast = 0, plain = -1, no_tooltip = -1, once = 0;
     double interval = -1.0;
     int timeout_s = -1;
     char forecast_date_format[64] = "";
@@ -2358,6 +2410,15 @@ int main(int argc, char **argv)
         }
     }
 
+    if (refresh_forecast && !once) {
+        /* Signal the running instance to refetch immediately and exit */
+        if (signal_running_owmbar() != 0) {
+            fprintf(stderr, "owmbar: no running owmbar instance\n");
+            return 1;
+        }
+        return 0;
+    }
+
     char path[PATH_MAX];
     if (config_path) {
         if (snprintf(path, sizeof path, "%s", config_path) >= (int)sizeof path) {
@@ -2379,6 +2440,16 @@ int main(int argc, char **argv)
 
     if (ensure_config(path) != 0) {
         emit_error(plain > 0, "cannot create config directory or file");
+        return 0;
+    }
+
+    /* Handle SIGUSR1 (sent by `owmbar --refresh`): request an immediate
+     * refetch on the next cycle. */
+    struct sigaction sa = {0};
+    sa.sa_handler = on_refresh_signal;
+    sigemptyset(&sa.sa_mask);
+    if (sigaction(SIGUSR1, &sa, NULL) != 0) {
+        emit_error(plain > 0, "cannot install refresh signal handler");
         return 0;
     }
 
@@ -2408,8 +2479,10 @@ int main(int argc, char **argv)
                 cfg.rain_chance_always = rain_chance_always;
             if (no_forecast >= 0)
                 cfg.no_forecast = no_forecast;
-            if (refresh_forecast >= 0)
-                cfg.refresh_forecast = refresh_forecast;
+            if (refresh_requested) {
+                refresh_requested = 0;
+                cfg.refresh_forecast = 1; /* one-cycle refresh triggered by SIGUSR1 */
+            }
             if (timeout_s >= 0)
                 cfg.timeout_s = timeout_s;
             if (plain >= 0)
@@ -2441,7 +2514,7 @@ int main(int argc, char **argv)
         }
         if (once)
             break;
-        sleep_seconds(eff_interval);
+        sleep_seconds(eff_interval, &refresh_requested);
     }
 }
 #endif
@@ -2676,6 +2749,43 @@ static void test_forecast_cache(void)
     cached_lon[0] = '\0';
 }
 
+static void *raise_sigusr1_to_main(void *arg)
+{
+    pthread_t main_tid = *(pthread_t *)arg;
+    sleep_seconds(0.3, NULL);
+    pthread_kill(main_tid, SIGUSR1);
+    return NULL;
+}
+
+static void test_sleep_seconds(void)
+{
+    struct sigaction sa = {0};
+    sa.sa_handler = on_refresh_signal;
+    sigemptyset(&sa.sa_mask);
+    if (sigaction(SIGUSR1, &sa, NULL) != 0)
+        return;
+
+    refresh_requested = 0;
+    pthread_t main_tid = pthread_self(), t;
+    if (pthread_create(&t, NULL, raise_sigusr1_to_main, &main_tid) == 0) {
+        struct timespec start, end;
+        clock_gettime(CLOCK_MONOTONIC, &start);
+        sleep_seconds(5.0, &refresh_requested);
+        clock_gettime(CLOCK_MONOTONIC, &end);
+        double elapsed = (double)(end.tv_sec - start.tv_sec) +
+                         (double)(end.tv_nsec - start.tv_nsec) / 1e9;
+        CHECK(refresh_requested == 1);
+        CHECK(elapsed < 3.0); /* woke early instead of sleeping the full 5s */
+        pthread_join(t, NULL);
+    }
+
+    refresh_requested = 0;
+    struct sigaction def = {0};
+    def.sa_handler = SIG_DFL;
+    sigemptyset(&def.sa_mask);
+    sigaction(SIGUSR1, &def, NULL);
+}
+
 static void test_bad_values(void)
 {
     const char *path = "/tmp/owmbar-test-config-bad";
@@ -2832,6 +2942,7 @@ int main(void)
     test_pad_left();
     test_fmt_unix();
     test_forecast_cache();
+    test_sleep_seconds();
     test_dechunk();
     test_bad_values();
     test_warn_once_overflow();
