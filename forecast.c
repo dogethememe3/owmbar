@@ -51,8 +51,7 @@ int fetch_forecast(const char *host, const char *port, const char *path,
     }
 
     struct day_forecast all[6];
-    for (int i = 0; i < 6; i++)
-        all[i].nblocks = 0;
+    memset(all, 0, sizeof all);
 
     int ndays = 0;
     const struct json_value *list = json_obj_get(root, "list");
@@ -118,6 +117,23 @@ int fetch_forecast(const char *host, const char *port, const char *path,
     }
     json_free(root);
     free(body);
+
+    /* Daily high/low: max/min of the block temperatures for that day (the
+     * API's temp_max/temp_min are per-block values, not daily). */
+    for (int d = 0; d < ndays; d++) {
+        if (all[d].nblocks == 0)
+            continue;
+        double hi = -1e308, lo = 1e308;
+        for (int b = 0; b < all[d].nblocks; b++) {
+            if (all[d].blocks[b].temp > hi)
+                hi = all[d].blocks[b].temp;
+            if (all[d].blocks[b].temp < lo)
+                lo = all[d].blocks[b].temp;
+        }
+        all[d].tmax = hi;
+        all[d].tmin = lo;
+        all[d].ok_tmax = all[d].ok_tmin = 1;
+    }
 
     /* Skip a partial first day so every shown day starts from midnight. */
     int start = 0;

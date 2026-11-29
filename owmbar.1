@@ -33,11 +33,13 @@ JSON per refresh, suitable for waybar custom-script modules:
 .PP
 The bar text contains the temperature only; the weather icon is rendered as a separate element ({icon}, resolved from format-icons via the alt value); the tooltip
 contains the description (with the city name), wind, humidity, pressure,
-visibility, cloud cover, today's high/low, sunrise, sunset, last update time,
-and a forecast (up to 5 days, default 3) rendered as a horizontal table: one
-column per day (with the day name and date as the header) and one row per
-3-hour block (with the time as the label), each cell holding the temperature and weather icon (and rain chance when non-zero, precipitation amount in mm when non-zero),
-wrapped in a monospace font so the columns stay aligned. The \fBfeels_like\fR and \fBwind\fR keys carry the
+visibility, cloud cover, today's high/low, sunrise, sunset, today's total
+precipitation, last update time, and a forecast (up to 5 days, default 3)
+rendered as a horizontal table: one column per day (with the day name and
+date as the header), one row per 3-hour block (with the time as the label),
+and a final row with each day's high/low; each cell holds the temperature
+and weather icon (and rain chance when non-zero, precipitation amount in mm
+when non-zero), wrapped in a monospace font so the columns stay aligned. The \fBfeels_like\fR and \fBwind\fR keys carry the
 feels-like temperature and wind speed as formatted strings with units, so they can be used directly in waybar formats;
 \fBwind\fR is an empty string when unavailable or zero.
 .PP
@@ -128,7 +130,7 @@ Do not show the tooltip (and skip fetching the forecast).
 .B \-\-tooltip-order LIST
 Comma-separated list of tooltip fields in display order (e.g. \fBwind,humidity,pressure\fB).
 Unlisted fields are hidden; empty hides all measurement lines.
-Default: all fields (\fBwind,humidity,pressure,visibility,cloud-cover,high-low,sunrise,sunset\fB).
+Default: all fields (\fBwind,humidity,pressure,visibility,cloud-cover,high-low,sunrise,sunset,precipitation\fB).
 .TP
 .B \-\-once
 Fetch once and exit.
@@ -213,7 +215,7 @@ Empty (default) renders the standard temperature/feels-like display.
 .B tooltip-order
 Comma-separated list of tooltip fields in display order (e.g. \fBwind,humidity,pressure\fB).
 Unlisted fields are hidden; empty hides all measurement lines.
-Default: all fields (\fBwind,humidity,pressure,visibility,cloud-cover,high-low,sunrise,sunset\fB).
+Default: all fields (\fBwind,humidity,pressure,visibility,cloud-cover,high-low,sunrise,sunset,precipitation\fB).
 .PP
 The configuration file defaults to \fB~/.config/owmbar/config\fB; set
 \fBXDG_CONFIG_HOME\fB to use a different directory. With \fBlocation=ip\fB,

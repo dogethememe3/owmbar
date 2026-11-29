@@ -190,6 +190,17 @@ static void test_tooltip_order(void)
         CHECK(cfg3.tooltip_order[1] == TOOLTIP_HUMIDITY);
     }
 
+    /* The precipitation field is parsed by name. */
+    FILE *f4 = fopen(path, "w");
+    if (f4) {
+        fputs("api_key=abc123\ntooltip-order=precipitation\n", f4);
+        fclose(f4);
+        struct config cfg4 = {0};
+        CHECK(load_config(path, &cfg4) == 0);
+        CHECK(cfg4.tooltip_nfields == 1);
+        CHECK(cfg4.tooltip_order[0] == TOOLTIP_PRECIP);
+    }
+
     remove(path);
 }
 
@@ -258,6 +269,9 @@ static void test_forecast_table(void)
         time_t ts = mktime(&t) + (time_t)d * 86400;
         localtime_r(&ts, &days[d].tmt);
         days[d].nblocks = 8;
+        days[d].tmax = d == 0 ? -8.0 : d == 1 ? -5.0 : -2.0;
+        days[d].tmin = d == 0 ? -10.0 : d == 1 ? -7.0 : -4.0;
+        days[d].ok_tmax = days[d].ok_tmin = 1;
         for (int b = 0; b < 8; b++) {
             struct forecast_block *blk = &days[d].blocks[b];
             blk->temp = d == 0 ? -9.0 : d == 1 ? -6.0 : -3.0;
@@ -302,7 +316,7 @@ static void test_forecast_table(void)
             CHECK(strstr(line, "30/11") != NULL);
             CHECK(strstr(line, "01/12") != NULL);
             CHECK(strstr(line, "02/12") != NULL);
-        } else {
+        } else if (nlines <= 9) {
             const char *label = labels[nlines - 2];
             size_t ll = strlen(label);
             CHECK(strncmp(line, label, ll) == 0 && line[ll] == ' ');
@@ -314,10 +328,89 @@ static void test_forecast_table(void)
                 CHECK(strstr(line, "30%") != NULL); /* rain chance */
             if (nlines == 6)
                 CHECK(strstr(line, "0.5mm") != NULL); /* precipitation */
+        } else {
+            /* High/low row: one below the 3-hour steps. */
+            CHECK(strstr(line, "-8°C/-10°C") != NULL);
+            CHECK(strstr(line, "-5°C/-7°C") != NULL);
+            CHECK(strstr(line, "-2°C/-4°C") != NULL);
         }
         line = strtok(NULL, "\n");
     }
-    CHECK(nlines == 9); /* header + one row per 3-hour step */
+    CHECK(nlines == 10); /* header + one row per 3-hour step + high/low */
+}
+
+static void test_tooltip_precipitation(void)
+{
+    /* Pre-populate the forecast cache so build_tooltip doesn't hit the network. */
+    struct day_forecast days[2];
+    memset(days, 0, sizeof days);
+    time_t now_ts = time(NULL);
+    struct tm now_tm = {0};
+    localtime_r(&now_ts, &now_tm);
+    char today[11], tomorrow[11];
+    strftime(today, sizeof today, "%Y-%m-%d", &now_tm);
+    struct tm t2 = now_tm;
+    t2.tm_mday++;
+    time_t ts2 = mktime(&t2);
+    localtime_r(&ts2, &t2);
+    strftime(tomorrow, sizeof tomorrow, "%Y-%m-%d", &t2);
+
+    days[0].nblocks = 8;
+    for (int b = 0; b < 8; b++) {
+        days[0].blocks[b].pod = 0.5; /* 4.0 mm total today */
+        snprintf(days[0].blocks[b].icon, sizeof days[0].blocks[b].icon, "%s", "01");
+    }
+    snprintf(days[0].date, sizeof days[0].date, "%s", today);
+    days[1].nblocks = 8;
+    for (int b = 0; b < 8; b++) {
+        days[1].blocks[b].pod = 0.2;
+        snprintf(days[1].blocks[b].icon, sizeof days[1].blocks[b].icon, "%s", "01");
+    }
+    snprintf(days[1].date, sizeof days[1].date, "%s", tomorrow);
+
+    memcpy(cached_days, days, sizeof cached_days);
+    cached_ndays = 2;
+    cached_at = time(NULL);
+    cached_fahrenheit = 0;
+    snprintf(cached_lat, sizeof cached_lat, "%s", "52.5");
+    snprintf(cached_lon, sizeof cached_lon, "%s", "13.4");
+
+    struct config cfg = {0};
+    strcpy(cfg.api_key, "abc123");
+    cfg.tooltip_nfields = TOOLTIP_NFIELDS;
+    for (int i = 0; i < TOOLTIP_NFIELDS; i++)
+        cfg.tooltip_order[i] = i;
+
+    struct weather w = {0};
+    w.unit = "°C";
+    snprintf(w.desc, sizeof w.desc, "%s", "clear sky");
+
+    char tip[4096];
+    build_tooltip(&cfg, 0, 1, "52.5", "13.4", &w, tip, sizeof tip);
+    CHECK(strstr(tip, "Precipitation: 4 mm") != NULL);
+
+    /* No precipitation today -> line hidden. */
+    for (int b = 0; b < 8; b++)
+        days[0].blocks[b].pod = 0;
+    memcpy(cached_days, days, sizeof cached_days);
+    build_tooltip(&cfg, 0, 1, "52.5", "13.4", &w, tip, sizeof tip);
+    CHECK(strstr(tip, "Precipitation:") == NULL);
+
+    /* Unlisted fields are hidden even when data is present. */
+    for (int b = 0; b < 8; b++)
+        days[0].blocks[b].pod = 0.5;
+    memcpy(cached_days, days, sizeof cached_days);
+    cfg.tooltip_nfields = 1;
+    cfg.tooltip_order[0] = TOOLTIP_WIND;
+    build_tooltip(&cfg, 0, 1, "52.5", "13.4", &w, tip, sizeof tip);
+    CHECK(strstr(tip, "Precipitation:") == NULL);
+
+    /* Reset so other tests see a clean cache. */
+    cached_ndays = 0;
+    cached_at = 0;
+    cached_fahrenheit = -1;
+    cached_lat[0] = '\0';
+    cached_lon[0] = '\0';
 }
 
 static void *raise_sigusr1_to_main(void *arg)
@@ -535,6 +628,9 @@ static void test_tooltip_label(void)
     CHECK(strcmp(tooltip_label("it", TOOLTIP_WIND), "Vento:") == 0);
     CHECK(strcmp(tooltip_label("es", TOOLTIP_WIND), "Viento:") == 0);
     CHECK(strcmp(tooltip_label("nl", TOOLTIP_WIND), "Wind:") == 0);
+    CHECK(strcmp(tooltip_label("en", TOOLTIP_PRECIP), "Precipitation:") == 0);
+    CHECK(strcmp(tooltip_label("de", TOOLTIP_PRECIP), "Niederschlag:") == 0);
+    CHECK(strcmp(tooltip_label("pl", TOOLTIP_PRECIP), "Opad:") == 0);
     /* Out-of-range fields return an empty string. */
     CHECK(tooltip_label("en", TOOLTIP_NFIELDS) == "");
     CHECK(tooltip_label("en", -1) == "");
@@ -562,6 +658,7 @@ int main(void)
     test_fmt_unix();
     test_forecast_cache();
     test_forecast_table();
+    test_tooltip_precipitation();
     test_iso_country_name();
     test_tooltip_label();
     test_sleep_seconds();

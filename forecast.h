@@ -17,6 +17,8 @@ struct day_forecast {
     struct tm tmt; /* local time of the first block (for the day header) */
     int nblocks;
     struct forecast_block blocks[8];
+    double tmax, tmin; /* daily high/low temperature */
+    int ok_tmax, ok_tmin;
 };
 
 /* In-memory cache of the forecast; the API's grid updates every 3 hours, so

@@ -16,37 +16,48 @@ static const struct tooltip_lang {
     const char *last_updated;
 } tooltip_labels[] = {
     {"de", {"Wind:", "Luftfeuchtigkeit:", "Luftdruck:", "Sichtweite:",
-            "Bewölkung:", "Hoch/Tief:", "Sonnenaufgang:", "Sonnenuntergang:"},
+            "Bewölkung:", "Hoch/Tief:", "Sonnenaufgang:", "Sonnenuntergang:",
+            "Niederschlag:"},
      "Letzte Aktualisierung:"},
     {"pl", {"Wiatr:", "Wilgotność:", "Ciśnienie:", "Widoczność:",
-            "Przykrycie chmurami:", "Maks./Min.", "Wschód", "Zachód"},
+            "Przykrycie chmurami:", "Maks./Min.", "Wschód", "Zachód",
+            "Opad:"},
      "Ostatnia aktualizacja:"},
     {"fr", {"Vent:", "Humidité:", "Pression:", "Visibilité:",
-            "Nuages:", "Max/Min:", "Lever du soleil:", "Coucher du soleil:"},
+            "Nuages:", "Max/Min:", "Lever du soleil:", "Coucher du soleil:",
+            "Précipitations:"},
      "Dernière mise à jour:"},
     {"ru", {"Ветер:", "Влажность:", "Давление:", "Видимость:",
-            "Облачность:", "Макс/Мин.", "Восход:", "Заход:"},
+            "Облачность:", "Макс/Мин.", "Восход:", "Заход:",
+            "Осадки:"},
      "Последнее обновление:"},
     {"uk", {"Вітер:", "Вологість:", "Тиск:", "Видимість:",
-            "Хмари:", "Макс/Мін.", "Схід:", "Захід:"},
+            "Хмари:", "Макс/Мін.", "Схід:", "Захід:",
+            "Опади:"},
      "Останнє оновлення:"},
     {"cs", {"Vět:", "Vlhkost:", "Tlak:", "Viditelnost:",
-            "Obloha:", "Max/Min.", "Východ:", "Západ:"},
+            "Obloha:", "Max/Min.", "Východ:", "Západ:",
+            "Úpluv:"},
      "Poslední aktualizace:"},
     {"sk", {"Vetr:", "Vlhkosť:", "Tlak:", "Viditeľnosť:",
-            "Obloha:", "Max/Min.", "Východ:", "Západ:"},
+            "Obloha:", "Max/Min.", "Východ:", "Západ:",
+            "Úpluv:"},
      "Posledná aktualizácia:"},
     {"hu", {"Szél:", "Páratartalom:", "Légnyomás:", "Láthatóság:",
-            "Felhőzet:", "Max/Min.", "Napkelte", "Napnyugta"},
+            "Felhőzet:", "Max/Min.", "Napkelte", "Napnyugta",
+            "Csapadék:"},
      "Frissítve:"},
     {"it", {"Vento:", "Umidità:", "Pressione:", "Visibilità:",
-            "Nuvolosità:", "Max/Min.", "Alba:", "Tramonto:"},
+            "Nuvolosità:", "Max/Min.", "Alba:", "Tramonto:",
+            "Precipitazioni:"},
      "Ultimo aggiornamento:"},
     {"es", {"Viento:", "Humedad:", "Presión:", "Visibilidad:",
-            "Nubosidad:", "Máx/Mín.", "Amanecer:", "Atardecer:"},
+            "Nubosidad:", "Máx/Mín.", "Amanecer:", "Atardecer:",
+            "Precipitación:"},
      "Última actualización:"},
     {"nl", {"Wind:", "Luchtvochtigheid:", "Luchtdruk:", "Zichtbaarheid:",
-            "Bewolking:", "Hoog/Laag:", "Zonopgang:", "Zonsondergang:"},
+            "Bewolking:", "Hoog/Laag:", "Zonopgang:", "Zonsondergang:",
+            "Neerslag:"},
      "Laatste update:"},
 };
 
@@ -56,7 +67,7 @@ const char *tooltip_label(const char *lang, int field)
 {
     static const char *const en[TOOLTIP_NFIELDS] = {
         "Wind:", "Humidity:", "Pressure:", "Visibility:", "Cloud cover:",
-        "High/Low:", "Sunrise:", "Sunset:"
+        "High/Low:", "Sunrise:", "Sunset:", "Precipitation:"
     };
     if (field < 0 || field >= TOOLTIP_NFIELDS)
         return "";
@@ -81,8 +92,8 @@ const char *tooltip_last_updated(const char *lang)
  * from wrapping in the tooltip and breaking the grid. */
 #define FORECAST_TABLE_MAX_WIDTH 60
 
-/* Render the forecast table (one column per day, one row per 3-hour step)
- * into tip and return the new position. */
+/* Render the forecast table (one column per day, one row per 3-hour step,
+ * plus a daily high/low row) into tip and return the new position. */
 int append_forecast_table(char *tip, size_t tip_sz, int tl,
                            const struct day_forecast *days, int ndays,
                            int use24, const struct config *cfg,
@@ -91,6 +102,7 @@ int append_forecast_table(char *tip, size_t tip_sz, int tl,
     /* Horizontal table: one column per day, one row per 3-hour step. */
     char header[5][64];
     char cell[5][8][64];
+    char hlcell[5][32];
     char label[8][36];
     int colw[5];
     int nrows = days[0].nblocks;
@@ -104,6 +116,16 @@ int append_forecast_table(char *tip, size_t tip_sz, int tl,
         if ((int)utf8_charlen(label[b]) > lblw)
             lblw = (int)utf8_charlen(label[b]);
     }
+    /* High/low row: one row below the 3-hour steps. */
+    int have_hl = 0;
+    for (int d = 0; d < ndays; d++) {
+        if (days[d].ok_tmax && days[d].ok_tmin) {
+            have_hl = 1;
+            break;
+        }
+    }
+    if (have_hl && (int)utf8_charlen("H/L") > lblw)
+        lblw = (int)utf8_charlen("H/L");
     for (int d = 0; d < ndays; d++) {
     #pragma GCC diagnostic push
     #pragma GCC diagnostic ignored "-Wformat-nonliteral"
@@ -132,6 +154,14 @@ int append_forecast_table(char *tip, size_t tip_sz, int tl,
             if ((int)utf8_charlen(cell[d][b]) > colw[d])
                 colw[d] = (int)utf8_charlen(cell[d][b]);
         }
+        if (have_hl && days[d].ok_tmax && days[d].ok_tmin)
+            snprintf(hlcell[d], sizeof hlcell[d], "%d%s/%d%s",
+                     round_double(days[d].tmax), w->unit,
+                     round_double(days[d].tmin), w->unit);
+        else
+            hlcell[d][0] = 0;
+        if ((int)utf8_charlen(hlcell[d]) > colw[d])
+            colw[d] = (int)utf8_charlen(hlcell[d]);
     }
     tl = append(tip, tip_sz, tl, "\n");
     tl = append(tip, tip_sz, tl, "<span font_family='monospace'>");
@@ -164,6 +194,18 @@ int append_forecast_table(char *tip, size_t tip_sz, int tl,
             tl = append(tip, tip_sz, tl, pad);
         }
     }
+    if (have_hl) {
+        tl = append(tip, tip_sz, tl, "\n");
+        pad_left(pad, sizeof pad, "H/L", lblw);
+        tl = append(tip, tip_sz, tl, pad);
+        tl = append(tip, tip_sz, tl, " ");
+        for (int d = 0; d < ndays; d++) {
+            if (d > 0)
+                tl = append(tip, tip_sz, tl, " ");
+            pad_left(pad, sizeof pad, hlcell[d], colw[d]);
+            tl = append(tip, tip_sz, tl, pad);
+        }
+    }
     tl = append(tip, tip_sz, tl, "</span>");
     return tl;
 }
@@ -192,6 +234,54 @@ void build_tooltip(const struct config *cfg, int fahrenheit, int use24,
         }
     }
     tl = append(tip, tip_sz, tl, "</b>\n");
+
+    /* Fetch the forecast (cached) before rendering the measurement fields so
+     * today's precipitation total can be one of them; the table itself is
+     * appended after the fields. */
+    char fquery[512];
+    build_query("/data/2.5/forecast", lat, lon, cfg->api_key, fahrenheit, lang,
+                fquery, sizeof fquery);
+    struct day_forecast days[5];
+    int ndays;
+    if (cfg->no_forecast) {
+        ndays = 0;
+    } else if (!cfg->refresh_forecast && forecast_cache_valid(lat, lon, fahrenheit)) {
+        memcpy(days, cached_days, sizeof days);
+        ndays = cached_ndays;
+    } else {
+        ndays = fetch_forecast(HOST, PORT, fquery, days, cfg->timeout_s);
+        if (ndays > 0) {
+            memcpy(cached_days, days, sizeof days);
+            cached_ndays = ndays;
+            cached_at = time(NULL);
+            cached_fahrenheit = fahrenheit;
+            snprintf(cached_lat, sizeof cached_lat, "%s", lat);
+            snprintf(cached_lon, sizeof cached_lon, "%s", lon);
+        }
+    }
+    if (cfg->forecast_days > 0 && ndays > cfg->forecast_days)
+        ndays = cfg->forecast_days;
+
+    /* Total precipitation today: sum of the hourly amounts from the forecast. */
+    double precip_today = 0;
+    int have_precip_today = 0;
+    if (ndays > 0) {
+        struct tm now_tm = {0};
+        time_t now_ts = time(NULL);
+        if (localtime_r(&now_ts, &now_tm)) {
+            char today[11];
+            strftime(today, sizeof today, "%Y-%m-%d", &now_tm);
+            for (int d = 0; d < ndays; d++) {
+                if (strcmp(days[d].date, today) == 0) {
+                    for (int b = 0; b < days[d].nblocks; b++)
+                        precip_today += days[d].blocks[b].pod;
+                    have_precip_today = 1;
+                    break;
+                }
+            }
+        }
+    }
+
     for (int i = 0; i < cfg->tooltip_nfields; i++) {
         switch (cfg->tooltip_order[i]) {
         case TOOLTIP_WIND:
@@ -260,6 +350,18 @@ void build_tooltip(const struct config *cfg, int fahrenheit, int use24,
                 tl = append(tip, tip_sz, tl, "\n");
             }
             break;
+        case TOOLTIP_PRECIP:
+            if (have_precip_today && precip_today > 0) {
+                tl = append(tip, tip_sz, tl, tooltip_label(lang, TOOLTIP_PRECIP));
+                tl = append(tip, tip_sz, tl, " ");
+                if (precip_today < 1.0)
+                    snprintf(tbuf, sizeof tbuf, "%.1f", precip_today);
+                else
+                    snprintf(tbuf, sizeof tbuf, "%d", (int)(precip_today + 0.5));
+                tl = append(tip, tip_sz, tl, tbuf);
+                tl = append(tip, tip_sz, tl, " mm\n");
+            }
+            break;
         default:
             break;
         }
@@ -278,29 +380,6 @@ void build_tooltip(const struct config *cfg, int fahrenheit, int use24,
     tl = append(tip, tip_sz, tl, " ");
     tl = append(tip, tip_sz, tl, tbuf);
 
-    char fquery[512];
-    build_query("/data/2.5/forecast", lat, lon, cfg->api_key, fahrenheit, lang,
-                fquery, sizeof fquery);
-    struct day_forecast days[5];
-    int ndays;
-    if (cfg->no_forecast) {
-        ndays = 0;
-    } else if (!cfg->refresh_forecast && forecast_cache_valid(lat, lon, fahrenheit)) {
-        memcpy(days, cached_days, sizeof days);
-        ndays = cached_ndays;
-    } else {
-        ndays = fetch_forecast(HOST, PORT, fquery, days, cfg->timeout_s);
-        if (ndays > 0) {
-            memcpy(cached_days, days, sizeof days);
-            cached_ndays = ndays;
-            cached_at = time(NULL);
-            cached_fahrenheit = fahrenheit;
-            snprintf(cached_lat, sizeof cached_lat, "%s", lat);
-            snprintf(cached_lon, sizeof cached_lon, "%s", lon);
-        }
-    }
-    if (cfg->forecast_days > 0 && ndays > cfg->forecast_days)
-        ndays = cfg->forecast_days;
     if (ndays > 0)
         tl = append_forecast_table(tip, tip_sz, tl, days, ndays, use24, cfg, w);
 }

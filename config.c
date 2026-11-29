@@ -15,6 +15,7 @@
 static const char *tooltip_field_names[] = {
     "wind", "humidity", "pressure", "visibility",
     "cloud-cover", "high-low", "sunrise", "sunset",
+    "precipitation",
 };
 /* Parse a comma-separated list of tooltip field names into order (at most
  * TOOLTIP_NFIELDS entries) and set *nfields; unknown tokens are skipped.

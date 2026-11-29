@@ -38,7 +38,7 @@ config file (empty `api_key`, `location=ip`) are created automatically.
 | `forecast-days`  | `3`       | Number of days shown in the tooltip forecast table (`0` hides it, 1–5) |
 | `rain-chance`    | `auto`    | `auto` (default) or `always`; show rain chance in all forecast cells |
 | `format`       | (empty)   | Custom one-line format using wttr.in-style placeholders (e.g. `%c %t`); empty = default temp/feels-like display |
-| `tooltip-order`  | all (in order) | Comma-separated list of tooltip fields in display order (e.g. `wind,humidity,pressure`); unlisted fields are hidden; empty hides all measurement lines |
+| `tooltip-order`  | all (in order) | Comma-separated list of tooltip fields in display order (e.g. `wind,humidity,pressure,precipitation`); unlisted fields are hidden; empty hides all measurement lines |
 
 The config file defaults to `~/.config/owmbar/config`; set `XDG_CONFIG_HOME`
 to use a different directory. With `location=ip`, the resolved location is
@@ -148,7 +148,7 @@ One line of JSON per refresh (use `"return-type": "json"` in waybar):
 | `feels_like` | Feels-like temperature with unit, e.g. `-3°C` or `-25°F` |
 | `wind`       | Wind speed with unit, e.g. `2.1 m/s` or `1.3 mph`; empty string when unavailable or 0 |
 | `class`      | CSS class, e.g. `weather-snow` |
-| `tooltip`    | HTML tooltip: description, wind, humidity, pressure, visibility, sunrise, sunset, last update time, and the forecast table |
+| `tooltip`    | HTML tooltip: description, wind, humidity, pressure, visibility, cloud cover, high/low, sunrise, sunset, today's precipitation total, last update time, and the forecast table (with a daily high/low row) |
 
 ## CSS classes
 
