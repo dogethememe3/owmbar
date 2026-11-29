@@ -31,7 +31,7 @@ config file (empty `api_key`, `location=ip`) are created automatically.
 | `lon`        | —         | Longitude, required for `location=manual` |
 | `units`      | `celsius` | `celsius` or `fahrenheit` temperature units |
 | `time-format`| `24`      | `24` or `12` hour time in the tooltip (AM/PM markers follow the system locale) |
-| `lang`       | system locale | Language for API descriptions (e.g. `de`, `fr`); defaults to the system locale (`LC_ALL`/`LANG`) |
+| `lang`       | system locale | Language for API descriptions and tooltip labels (e.g. `de`, `pl`); defaults to the system locale (`LC_ALL`/`LANG`) |
 | `interval`   | `3600`    | Refresh interval in seconds (max 86400) |
 | `timeout`    | `15`      | Network timeout in seconds for DNS resolution, connect and read/write (max 86400) |
 | `forecast-date-format` | `%a %d/%m` | Format of the forecast day header (strftime) |

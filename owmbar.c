@@ -375,7 +375,7 @@ static void usage(void)
             "[--time-format 24|12] [--lang CODE] [--config PATH] [-h]\n"
             "  --units celsius|fahrenheit     temperature units (default: celsius)\n"
             "  --time-format 24|12            24-hour (default) or 12-hour time\n"
-            "  --lang CODE                    API language code (e.g. de, fr); defaults to system locale\n"
+            "  --lang CODE                    language for API descriptions and tooltip labels (de, pl); defaults to system locale\n"
             "  --interval SECONDS             refresh interval in seconds (default: 3600; cannot be used with --once)\n"
             "  --timeout SECONDS              network timeout in seconds (default: 15)\n"
             "  -c, --config PATH            config file (default: ~/.config/owmbar/config)\n"
@@ -423,6 +423,43 @@ static const char *tooltip_field_names[] = {
     "wind", "humidity", "pressure", "visibility",
     "cloud-cover", "high-low", "sunrise", "sunset",
 };
+
+/* Tooltip field labels per language; English is the fallback. */
+static const char *tooltip_label(const char *lang, int field)
+{
+    static const char *const en[TOOLTIP_NFIELDS] = {
+        "Wind:", "Humidity:", "Pressure:", "Visibility:", "Cloud cover:",
+        "High/Low:", "Sunrise:", "Sunset:"
+    };
+    if (field < 0 || field >= TOOLTIP_NFIELDS)
+        return "";
+    if (!strcmp(lang, "de")) {
+        static const char *const de[TOOLTIP_NFIELDS] = {
+            "Wind:", "Luftfeuchtigkeit:", "Luftdruck:", "Sichtweite:",
+            "Bewölkung:", "Hoch/Tief:", "Sonnenaufgang:", "Sonnenuntergang:"
+        };
+        return de[field];
+    }
+    if (!strcmp(lang, "pl")) {
+        static const char *const pl[TOOLTIP_NFIELDS] = {
+            "Wiatr:", "Wilgotność:", "Ciśnienie:", "Widoczność:",
+            "Przykrycie chmurami:", "Maks./Min.", "Wschód", "Zachód"
+        };
+        return pl[field];
+    }
+    return en[field];
+}
+
+/* "Last updated" label per language (not part of the tooltip field order);
+ * English is the fallback. */
+static const char *tooltip_last_updated(const char *lang)
+{
+    if (!strcmp(lang, "de"))
+        return "Letzte Aktualisierung:";
+    if (!strcmp(lang, "pl"))
+        return "Ostatnia aktualizacja:";
+    return "Last updated:";
+}
 
 /* Parse a comma-separated list of tooltip field names into order (at most
  * TOOLTIP_NFIELDS entries) and set *nfields; unknown tokens are skipped.
@@ -2130,6 +2167,8 @@ static void build_tooltip(const struct config *cfg, int fahrenheit, int use24,
 
     int tl = 0;
     char tbuf[32];
+    char lang[8];
+    resolve_lang(cfg, lang, sizeof lang);
     tl = append(tip, tip_sz, tl, "<b>");
     tl = append(tip, tip_sz, tl, w->desc[0] ? w->desc : "Unknown");
     if (w->name[0]) {
@@ -2145,42 +2184,48 @@ static void build_tooltip(const struct config *cfg, int fahrenheit, int use24,
         switch (cfg->tooltip_order[i]) {
         case TOOLTIP_WIND:
             if (w->ok_wind && w->wind > 0) {
-                tl = append(tip, tip_sz, tl, "Wind: ");
+                tl = append(tip, tip_sz, tl, tooltip_label(lang, TOOLTIP_WIND));
+                tl = append(tip, tip_sz, tl, " ");
                 tl = append(tip, tip_sz, tl, w->wb);
                 tl = append(tip, tip_sz, tl, "\n");
             }
             break;
         case TOOLTIP_HUMIDITY:
             if (w->ok_hum && w->humidity >= 0 && w->humidity <= 100) {
-                tl = append(tip, tip_sz, tl, "Humidity: ");
+                tl = append(tip, tip_sz, tl, tooltip_label(lang, TOOLTIP_HUMIDITY));
+                tl = append(tip, tip_sz, tl, " ");
                 tl = append(tip, tip_sz, tl, w->hbuf);
                 tl = append(tip, tip_sz, tl, "%\n");
             }
             break;
         case TOOLTIP_PRESSURE:
             if (w->ok_pres && w->pressure > 0) {
-                tl = append(tip, tip_sz, tl, "Pressure: ");
+                tl = append(tip, tip_sz, tl, tooltip_label(lang, TOOLTIP_PRESSURE));
+                tl = append(tip, tip_sz, tl, " ");
                 tl = append(tip, tip_sz, tl, w->pbuf);
                 tl = append(tip, tip_sz, tl, " hPa\n");
             }
             break;
         case TOOLTIP_VISIBILITY:
             if (w->ok_vis && w->visibility > 0) {
-                tl = append(tip, tip_sz, tl, "Visibility: ");
+                tl = append(tip, tip_sz, tl, tooltip_label(lang, TOOLTIP_VISIBILITY));
+                tl = append(tip, tip_sz, tl, " ");
                 tl = append(tip, tip_sz, tl, w->vbuf);
                 tl = append(tip, tip_sz, tl, " km\n");
             }
             break;
         case TOOLTIP_CLOUD_COVER:
             if (w->ok_clouds && w->clouds >= 0 && w->clouds <= 100) {
-                tl = append(tip, tip_sz, tl, "Cloud cover: ");
+                tl = append(tip, tip_sz, tl, tooltip_label(lang, TOOLTIP_CLOUD_COVER));
+                tl = append(tip, tip_sz, tl, " ");
                 tl = append(tip, tip_sz, tl, w->cbuf);
                 tl = append(tip, tip_sz, tl, "%\n");
             }
             break;
         case TOOLTIP_HIGH_LOW:
             if (w->ok_tmax && w->ok_tmin) {
-                tl = append(tip, tip_sz, tl, "High/Low: ");
+                tl = append(tip, tip_sz, tl, tooltip_label(lang, TOOLTIP_HIGH_LOW));
+                tl = append(tip, tip_sz, tl, " ");
                 tl = append(tip, tip_sz, tl, w->tlbuf);
                 tl = append(tip, tip_sz, tl, "\n");
             }
@@ -2188,7 +2233,8 @@ static void build_tooltip(const struct config *cfg, int fahrenheit, int use24,
         case TOOLTIP_SUNRISE:
             if (w->sunrise > 0) {
                 fmt_unix((time_t)w->sunrise, use24, tbuf, sizeof tbuf);
-                tl = append(tip, tip_sz, tl, "Sunrise: ");
+                tl = append(tip, tip_sz, tl, tooltip_label(lang, TOOLTIP_SUNRISE));
+                tl = append(tip, tip_sz, tl, " ");
                 tl = append(tip, tip_sz, tl, tbuf);
                 tl = append(tip, tip_sz, tl, "\n");
             }
@@ -2196,7 +2242,8 @@ static void build_tooltip(const struct config *cfg, int fahrenheit, int use24,
         case TOOLTIP_SUNSET:
             if (w->sunset > 0) {
                 fmt_unix((time_t)w->sunset, use24, tbuf, sizeof tbuf);
-                tl = append(tip, tip_sz, tl, "Sunset: ");
+                tl = append(tip, tip_sz, tl, tooltip_label(lang, TOOLTIP_SUNSET));
+                tl = append(tip, tip_sz, tl, " ");
                 tl = append(tip, tip_sz, tl, tbuf);
                 tl = append(tip, tip_sz, tl, "\n");
             }
@@ -2213,13 +2260,12 @@ static void build_tooltip(const struct config *cfg, int fahrenheit, int use24,
     char upddate[16];
     strftime(upddate, sizeof upddate, "%d/%m", &now_tm);
     fmt_time(&now_tm, use24, tbuf, sizeof tbuf);
-    tl = append(tip, tip_sz, tl, "Last updated: ");
+    tl = append(tip, tip_sz, tl, tooltip_last_updated(lang));
+    tl = append(tip, tip_sz, tl, " ");
     tl = append(tip, tip_sz, tl, upddate);
     tl = append(tip, tip_sz, tl, " ");
     tl = append(tip, tip_sz, tl, tbuf);
 
-    char lang[8];
-    resolve_lang(cfg, lang, sizeof lang);
     char fquery[512];
     build_query("/data/2.5/forecast", lat, lon, cfg->api_key, fahrenheit, lang,
                 fquery, sizeof fquery);

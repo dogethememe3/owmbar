@@ -505,6 +505,23 @@ static void test_iso_country_name(void)
     CHECK(iso_country_name(NULL) == NULL);
 }
 
+static void test_tooltip_label(void)
+{
+    CHECK(strcmp(tooltip_label("en", TOOLTIP_WIND), "Wind:") == 0);
+    CHECK(strcmp(tooltip_label("", TOOLTIP_WIND), "Wind:") == 0);
+    CHECK(strcmp(tooltip_label("fr", TOOLTIP_WIND), "Wind:") == 0); /* fallback */
+    CHECK(strcmp(tooltip_label("de", TOOLTIP_HUMIDITY), "Luftfeuchtigkeit:") == 0);
+    CHECK(strcmp(tooltip_label("de", TOOLTIP_SUNSET), "Sonnenuntergang:") == 0);
+    CHECK(strcmp(tooltip_label("pl", TOOLTIP_PRESSURE), "Ciśnienie:") == 0);
+    CHECK(strcmp(tooltip_label("pl", TOOLTIP_SUNRISE), "Wschód") == 0);
+    /* Out-of-range fields return an empty string. */
+    CHECK(tooltip_label("en", TOOLTIP_NFIELDS) == "");
+    CHECK(tooltip_label("en", -1) == "");
+    CHECK(strcmp(tooltip_last_updated("de"), "Letzte Aktualisierung:") == 0);
+    CHECK(strcmp(tooltip_last_updated("pl"), "Ostatnia aktualizacja:") == 0);
+    CHECK(strcmp(tooltip_last_updated("fr"), "Last updated:") == 0);
+}
+
 int main(void)
 {
     test_json_parse();
@@ -517,6 +534,7 @@ int main(void)
     test_forecast_cache();
     test_forecast_table();
     test_iso_country_name();
+    test_tooltip_label();
     test_sleep_seconds();
     test_dechunk();
     test_bad_values();
