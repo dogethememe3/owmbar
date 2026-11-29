@@ -61,6 +61,17 @@ static const struct tooltip_lang {
      "Laatste update:"},
 };
 
+/* Find the label table for the given language, or NULL for unsupported
+ * languages (English is the fallback). */
+static const struct tooltip_lang *tooltip_lang_find(const char *lang)
+{
+    for (size_t i = 0; i < sizeof tooltip_labels / sizeof tooltip_labels[0]; i++) {
+        if (strcmp(tooltip_labels[i].lang, lang) == 0)
+            return &tooltip_labels[i];
+    }
+    return NULL;
+}
+
 /* Look up a tooltip field label for the given language; returns the English
  * label for unsupported languages. */
 const char *tooltip_label(const char *lang, int field)
@@ -71,22 +82,16 @@ const char *tooltip_label(const char *lang, int field)
     };
     if (field < 0 || field >= TOOLTIP_NFIELDS)
         return "";
-    for (size_t i = 0; i < sizeof tooltip_labels / sizeof tooltip_labels[0]; i++) {
-        if (strcmp(tooltip_labels[i].lang, lang) == 0)
-            return tooltip_labels[i].labels[field];
-    }
-    return en[field];
+    const struct tooltip_lang *l = tooltip_lang_find(lang);
+    return l ? l->labels[field] : en[field];
 }
 
 /* "Last updated" label per language (not part of the tooltip field order);
  * English is the fallback. */
 const char *tooltip_last_updated(const char *lang)
 {
-    for (size_t i = 0; i < sizeof tooltip_labels / sizeof tooltip_labels[0]; i++) {
-        if (strcmp(tooltip_labels[i].lang, lang) == 0)
-            return tooltip_labels[i].last_updated;
-    }
-    return "Last updated:";
+    const struct tooltip_lang *l = tooltip_lang_find(lang);
+    return l ? l->last_updated : "Last updated:";
 }
 /* Maximum rendered width of a forecast table line, in columns; keeps lines
  * from wrapping in the tooltip and breaking the grid. */
@@ -264,22 +269,25 @@ void build_tooltip(const struct config *cfg, int fahrenheit, int use24,
     if (cfg->forecast_days > 0 && ndays > cfg->forecast_days)
         ndays = cfg->forecast_days;
 
+    /* Current local time, used for both today's precipitation total and the
+     * "last updated" line. */
+    struct tm now_tm = {0};
+    time_t now_ts = time(NULL);
+    if (!localtime_r(&now_ts, &now_tm))
+        now_tm = (struct tm){0};
+
     /* Total precipitation today: sum of the hourly amounts from the forecast. */
     double precip_today = 0;
     int have_precip_today = 0;
     if (ndays > 0) {
-        struct tm now_tm = {0};
-        time_t now_ts = time(NULL);
-        if (localtime_r(&now_ts, &now_tm)) {
-            char today[11];
-            strftime(today, sizeof today, "%Y-%m-%d", &now_tm);
-            for (int d = 0; d < ndays; d++) {
-                if (strcmp(days[d].date, today) == 0) {
-                    for (int b = 0; b < days[d].nblocks; b++)
-                        precip_today += days[d].blocks[b].pod;
-                    have_precip_today = 1;
-                    break;
-                }
+        char today[11];
+        strftime(today, sizeof today, "%Y-%m-%d", &now_tm);
+        for (int d = 0; d < ndays; d++) {
+            if (strcmp(days[d].date, today) == 0) {
+                for (int b = 0; b < days[d].nblocks; b++)
+                    precip_today += days[d].blocks[b].pod;
+                have_precip_today = 1;
+                break;
             }
         }
     }
@@ -369,10 +377,6 @@ void build_tooltip(const struct config *cfg, int fahrenheit, int use24,
         }
     }
 
-    struct tm now_tm = {0};
-    time_t now_ts = time(NULL);
-    if (!localtime_r(&now_ts, &now_tm))
-        now_tm = (struct tm){0};
     char upddate[16];
     strftime(upddate, sizeof upddate, "%d/%m", &now_tm);
     fmt_time(&now_tm, use24, tbuf, sizeof tbuf);

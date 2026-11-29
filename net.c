@@ -16,6 +16,7 @@
 #include <openssl/x509v3.h>
 
 #include "net.h"
+#include "str.h"
 
 #define MAX_RESP  (1UL << 18) /* max response size, 256 KiB */
 
@@ -121,18 +122,6 @@ static int tls_connect(const char *host, const char *port,
     *ssl = s;
     *fd_out = fd;
     return 0;
-}
-
-/* Return the value of a hex digit, or -1 if not a hex digit. */
-static int hexval(int c)
-{
-    if (c >= '0' && c <= '9')
-        return c - '0';
-    if (c >= 'a' && c <= 'f')
-        return c - 'a' + 10;
-    if (c >= 'A' && c <= 'F')
-        return c - 'A' + 10;
-    return -1;
 }
 
 /* Decode a "Transfer-Encoding: chunked" body in place; returns the new

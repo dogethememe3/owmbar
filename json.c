@@ -5,6 +5,7 @@
 #include <string.h>
 
 #include "json.h"
+#include "str.h"
 
 /* Free a parsed JSON value tree recursively. */
 void json_free(struct json_value *v)
@@ -38,18 +39,6 @@ static void json_skip_ws(const char **p, const char *end)
 {
     while (*p < end && (**p == ' ' || **p == '\t' || **p == '\n' || **p == '\r'))
         (*p)++;
-}
-
-/* Value of a hex digit, or -1. */
-static int json_hexval(char c)
-{
-    if (c >= '0' && c <= '9')
-        return c - '0';
-    if (c >= 'a' && c <= 'f')
-        return c - 'a' + 10;
-    if (c >= 'A' && c <= 'F')
-        return c - 'A' + 10;
-    return -1;
 }
 
 /* Encode codepoint cp as UTF-8 into out; returns the number of bytes written. */
@@ -131,7 +120,7 @@ static int json_parse_string(const char **p, const char *end, char **out)
                 goto fail;
             cp = 0;
             for (int i = 0; i < 4; i++) {
-                int h = json_hexval(s[1 + i]);
+                int h = hexval(s[1 + i]);
                 if (h < 0)
                     goto fail;
                 cp = (cp << 4) | (unsigned int)h;
@@ -143,7 +132,7 @@ static int json_parse_string(const char **p, const char *end, char **out)
                     goto fail;
                 unsigned int lo = 0;
                 for (int i = 0; i < 4; i++) {
-                    int h = json_hexval(s[2 + i]);
+                    int h = hexval(s[2 + i]);
                     if (h < 0)
                         goto fail;
                     lo = (lo << 4) | (unsigned int)h;
