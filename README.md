@@ -173,8 +173,8 @@ your waybar theme, e.g.:
 
 ## Compilation
 
-Requires `libc`, the OpenSSL development headers (`libssl` on Arch Linux),
-and libm.
+Requires `libc`, the OpenSSL development headers, and libm (on Arch Linux:
+`pacman -S gcc make openssl`).
 
     make            # builds ./owmbar
     make install    # installs to /usr/local/bin/owmbar and the man page
