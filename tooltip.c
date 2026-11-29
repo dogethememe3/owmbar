@@ -238,9 +238,6 @@ void build_tooltip(const struct config *cfg, int fahrenheit, int use24,
     /* Fetch the forecast (cached) before rendering the measurement fields so
      * today's precipitation total can be one of them; the table itself is
      * appended after the fields. */
-    char fquery[512];
-    build_query("/data/2.5/forecast", lat, lon, cfg->api_key, fahrenheit, lang,
-                fquery, sizeof fquery);
     struct day_forecast days[5];
     int ndays;
     if (cfg->no_forecast) {
@@ -249,7 +246,12 @@ void build_tooltip(const struct config *cfg, int fahrenheit, int use24,
         memcpy(days, cached_days, sizeof days);
         ndays = cached_ndays;
     } else {
-        ndays = fetch_forecast(HOST, PORT, fquery, days, cfg->timeout_s);
+        char fquery[512];
+        if (build_query("/data/2.5/forecast", lat, lon, cfg->api_key, fahrenheit, lang,
+                        fquery, sizeof fquery) != 0)
+            ndays = 0;
+        else
+            ndays = fetch_forecast(HOST, PORT, fquery, days, cfg->timeout_s);
         if (ndays > 0) {
             memcpy(cached_days, days, sizeof days);
             cached_ndays = ndays;

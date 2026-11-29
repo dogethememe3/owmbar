@@ -78,7 +78,10 @@ static void save_location_cache(const char *lat, const char *lon)
     FILE *f = fopen(file, "w");
     if (!f)
         return;
-    fprintf(f, "%s,%s\n", lat, lon);
+    if (fprintf(f, "%s,%s\n", lat, lon) < 0) {
+        fclose(f);
+        return;
+    }
     fclose(f);
 }
 

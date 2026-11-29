@@ -193,6 +193,15 @@ int headers_chunked(const char *resp, const char *sep)
     return 0;
 }
 
+/* Free the response buffer and close the TLS connection. */
+static void free_response(SSL *ssl, int fd, char *resp)
+{
+    free(resp);
+    SSL_shutdown(ssl);
+    SSL_free(ssl);
+    close(fd);
+}
+
 /*
  * Perform a GET over TLS, returning the response body (NUL-terminated,
  * malloc'd) in *body. Returns 0 on HTTP 200, -1 on connection failure,
@@ -220,9 +229,7 @@ int fetch_json(const char *host, const char *port, const char *path,
     size_t cap = 4096;
     char *resp = malloc(cap);
     if (!resp) {
-        SSL_shutdown(ssl);
-        SSL_free(ssl);
-        close(fd);
+        free_response(ssl, fd, resp);
         return -1;
     }
     int ok = n > 0 && (size_t)n < sizeof req && SSL_write(ssl, req, n) == n;
@@ -236,10 +243,7 @@ int fetch_json(const char *host, const char *port, const char *path,
                     ncap = MAX_RESP;
                 char *nb = realloc(resp, ncap);
                 if (!nb) {
-                    free(resp);
-                    SSL_shutdown(ssl);
-                    SSL_free(ssl);
-                    close(fd);
+                    free_response(ssl, fd, resp);
                     return -1;
                 }
                 resp = nb;
@@ -255,7 +259,7 @@ int fetch_json(const char *host, const char *port, const char *path,
              * connection dropped mid-response. Treat it as a failure instead
              * of parsing a partial body, which could otherwise be returned
              * as success. */
-            free(resp);
+            free_response(ssl, fd, resp);
             return -1;
         }
         resp[len] = 0;
@@ -366,13 +370,20 @@ static int resolve_host(const char *host, const char *port, struct addrinfo **re
     }
     return -1; /* timed out */
 }
-/* Build an API query path for the given location and units. */
-void build_query(const char *path, const char *lat, const char *lon,
+/* Build an API query path for the given location and units; returns 0 on
+ * success, -1 if the query does not fit in the buffer. */
+int build_query(const char *path, const char *lat, const char *lon,
                         const char *api_key, int fahrenheit, const char *lang,
                         char *out, size_t outsz)
 {
-    snprintf(out, outsz, "/%s?lat=%s&lon=%s&appid=%s&units=%s",
-             path, lat, lon, api_key, fahrenheit ? "imperial" : "metric");
-    if (lang[0])
-        snprintf(out + strlen(out), outsz - strlen(out), "&lang=%s", lang);
+    if (snprintf(out, outsz, "/%s?lat=%s&lon=%s&appid=%s&units=%s",
+                 path, lat, lon, api_key, fahrenheit ? "imperial" : "metric")
+        >= (int)outsz)
+        return -1;
+    if (lang[0]) {
+        if (snprintf(out + strlen(out), outsz - strlen(out), "&lang=%s", lang)
+                >= (int)(outsz - strlen(out)))
+            return -1;
+    }
+    return 0;
 }

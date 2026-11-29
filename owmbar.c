@@ -176,6 +176,9 @@ static void sleep_seconds(double secs, volatile sig_atomic_t *wake)
         break;
     }
 }
+/* Number of fetch attempts per cycle (initial plus retries). */
+#define MAX_FETCH_ATTEMPTS 3
+
 /* Fetch from the API and print one line of JSON (success or error). */
 static void do_fetch(const struct config *cfg, int fahrenheit, int use24)
 {
@@ -189,8 +192,11 @@ static void do_fetch(const struct config *cfg, int fahrenheit, int use24)
     resolve_lang(cfg, lang, sizeof lang);
 
     char query[512];
-    build_query("/data/2.5/weather", lat, lon, cfg->api_key, fahrenheit, lang,
-                query, sizeof query);
+    if (build_query("/data/2.5/weather", lat, lon, cfg->api_key, fahrenheit, lang,
+                    query, sizeof query) != 0) {
+        emit_error(cfg->plain, "API query too long");
+        return;
+    }
 
     char *body = NULL;
     int status = 0;
@@ -198,15 +204,15 @@ static void do_fetch(const struct config *cfg, int fahrenheit, int use24)
     /* Retry connection failures and rate limits so a brief API outage or
      * rate limit doesn't leave the module showing an error for a whole
      * interval; other HTTP errors are deterministic and not retried. */
-    for (int attempt = 0; attempt < 3; attempt++) {
+    for (int attempt = 0; attempt < MAX_FETCH_ATTEMPTS; attempt++) {
         rc = fetch_json(HOST, PORT, query, &body, &status, cfg->timeout_s);
         if (rc == 0)
             break;
         int retry = (rc == -1) || (rc == -2 && status == 429);
         if (!retry)
             break;
-        if (attempt + 1 < 3)
-            sleep_seconds(status == 429 ? 60.0 : 5.0, NULL);
+        if (attempt + 1 < MAX_FETCH_ATTEMPTS)
+            sleep_seconds(rc == -2 && status == 429 ? 60.0 : 5.0, NULL);
     }
     if (rc == -1) {
         emit_error(cfg->plain, "cannot connect to api.openweathermap.org");

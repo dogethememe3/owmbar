@@ -273,7 +273,7 @@ int ensure_config(const char *path)
         "# forecast-days=1-5 (default: 3, 0 = no forecast)\n"
         "# format=%c %t\n"
         "# tooltip-order=wind,humidity,pressure,visibility,cloud-cover,high-low,sunrise,sunset\n";
-    if (write(fd, tmpl, sizeof tmpl - 1) < 0) {
+    if (write(fd, tmpl, sizeof tmpl - 1) != (ssize_t)(sizeof tmpl - 1)) {
         close(fd);
         return -1;
     }
