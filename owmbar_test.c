@@ -509,17 +509,36 @@ static void test_tooltip_label(void)
 {
     CHECK(strcmp(tooltip_label("en", TOOLTIP_WIND), "Wind:") == 0);
     CHECK(strcmp(tooltip_label("", TOOLTIP_WIND), "Wind:") == 0);
-    CHECK(strcmp(tooltip_label("fr", TOOLTIP_WIND), "Wind:") == 0); /* fallback */
+    /* Unsupported languages fall back to English. */
+    CHECK(strcmp(tooltip_label("ja", TOOLTIP_WIND), "Wind:") == 0);
+    CHECK(strcmp(tooltip_last_updated("ja"), "Last updated:") == 0);
     CHECK(strcmp(tooltip_label("de", TOOLTIP_HUMIDITY), "Luftfeuchtigkeit:") == 0);
     CHECK(strcmp(tooltip_label("de", TOOLTIP_SUNSET), "Sonnenuntergang:") == 0);
     CHECK(strcmp(tooltip_label("pl", TOOLTIP_PRESSURE), "Ciśnienie:") == 0);
     CHECK(strcmp(tooltip_label("pl", TOOLTIP_SUNRISE), "Wschód") == 0);
+    CHECK(strcmp(tooltip_label("fr", TOOLTIP_WIND), "Vent:") == 0);
+    CHECK(strcmp(tooltip_label("ru", TOOLTIP_WIND), "Ветер:") == 0);
+    CHECK(strcmp(tooltip_label("uk", TOOLTIP_WIND), "Вітер:") == 0);
+    CHECK(strcmp(tooltip_label("cs", TOOLTIP_WIND), "Vět:") == 0);
+    CHECK(strcmp(tooltip_label("sk", TOOLTIP_WIND), "Vetr:") == 0);
+    CHECK(strcmp(tooltip_label("hu", TOOLTIP_WIND), "Szél:") == 0);
+    CHECK(strcmp(tooltip_label("it", TOOLTIP_WIND), "Vento:") == 0);
+    CHECK(strcmp(tooltip_label("es", TOOLTIP_WIND), "Viento:") == 0);
+    CHECK(strcmp(tooltip_label("nl", TOOLTIP_WIND), "Wind:") == 0);
     /* Out-of-range fields return an empty string. */
     CHECK(tooltip_label("en", TOOLTIP_NFIELDS) == "");
     CHECK(tooltip_label("en", -1) == "");
     CHECK(strcmp(tooltip_last_updated("de"), "Letzte Aktualisierung:") == 0);
     CHECK(strcmp(tooltip_last_updated("pl"), "Ostatnia aktualizacja:") == 0);
-    CHECK(strcmp(tooltip_last_updated("fr"), "Last updated:") == 0);
+    CHECK(strcmp(tooltip_last_updated("fr"), "Dernière mise à jour:") == 0);
+    CHECK(strcmp(tooltip_last_updated("ru"), "Последнее обновление:") == 0);
+    CHECK(strcmp(tooltip_last_updated("uk"), "Останнє оновлення:") == 0);
+    CHECK(strcmp(tooltip_last_updated("cs"), "Poslední aktualizace:") == 0);
+    CHECK(strcmp(tooltip_last_updated("sk"), "Posledná aktualizácia:") == 0);
+    CHECK(strcmp(tooltip_last_updated("hu"), "Frissítve:") == 0);
+    CHECK(strcmp(tooltip_last_updated("it"), "Ultimo aggiornamento:") == 0);
+    CHECK(strcmp(tooltip_last_updated("es"), "Última actualización:") == 0);
+    CHECK(strcmp(tooltip_last_updated("nl"), "Laatste update:") == 0);
 }
 
 int main(void)

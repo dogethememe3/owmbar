@@ -425,6 +425,48 @@ static const char *tooltip_field_names[] = {
 };
 
 /* Tooltip field labels per language; English is the fallback. */
+static const struct tooltip_lang {
+    const char *lang;
+    const char *labels[TOOLTIP_NFIELDS];
+    const char *last_updated;
+} tooltip_labels[] = {
+    {"de", {"Wind:", "Luftfeuchtigkeit:", "Luftdruck:", "Sichtweite:",
+            "Bewölkung:", "Hoch/Tief:", "Sonnenaufgang:", "Sonnenuntergang:"},
+     "Letzte Aktualisierung:"},
+    {"pl", {"Wiatr:", "Wilgotność:", "Ciśnienie:", "Widoczność:",
+            "Przykrycie chmurami:", "Maks./Min.", "Wschód", "Zachód"},
+     "Ostatnia aktualizacja:"},
+    {"fr", {"Vent:", "Humidité:", "Pression:", "Visibilité:",
+            "Nuages:", "Max/Min:", "Lever du soleil:", "Coucher du soleil:"},
+     "Dernière mise à jour:"},
+    {"ru", {"Ветер:", "Влажность:", "Давление:", "Видимость:",
+            "Облачность:", "Макс/Мин.", "Восход:", "Заход:"},
+     "Последнее обновление:"},
+    {"uk", {"Вітер:", "Вологість:", "Тиск:", "Видимість:",
+            "Хмари:", "Макс/Мін.", "Схід:", "Захід:"},
+     "Останнє оновлення:"},
+    {"cs", {"Vět:", "Vlhkost:", "Tlak:", "Viditelnost:",
+            "Obloha:", "Max/Min.", "Východ:", "Západ:"},
+     "Poslední aktualizace:"},
+    {"sk", {"Vetr:", "Vlhkosť:", "Tlak:", "Viditeľnosť:",
+            "Obloha:", "Max/Min.", "Východ:", "Západ:"},
+     "Posledná aktualizácia:"},
+    {"hu", {"Szél:", "Páratartalom:", "Légnyomás:", "Láthatóság:",
+            "Felhőzet:", "Max/Min.", "Napkelte", "Napnyugta"},
+     "Frissítve:"},
+    {"it", {"Vento:", "Umidità:", "Pressione:", "Visibilità:",
+            "Nuvolosità:", "Max/Min.", "Alba:", "Tramonto:"},
+     "Ultimo aggiornamento:"},
+    {"es", {"Viento:", "Humedad:", "Presión:", "Visibilidad:",
+            "Nubosidad:", "Máx/Mín.", "Amanecer:", "Atardecer:"},
+     "Última actualización:"},
+    {"nl", {"Wind:", "Luchtvochtigheid:", "Luchtdruk:", "Zichtbaarheid:",
+            "Bewolking:", "Hoog/Laag:", "Zonopgang:", "Zonsondergang:"},
+     "Laatste update:"},
+};
+
+/* Look up a tooltip field label for the given language; returns the English
+ * label for unsupported languages. */
 static const char *tooltip_label(const char *lang, int field)
 {
     static const char *const en[TOOLTIP_NFIELDS] = {
@@ -433,19 +475,9 @@ static const char *tooltip_label(const char *lang, int field)
     };
     if (field < 0 || field >= TOOLTIP_NFIELDS)
         return "";
-    if (!strcmp(lang, "de")) {
-        static const char *const de[TOOLTIP_NFIELDS] = {
-            "Wind:", "Luftfeuchtigkeit:", "Luftdruck:", "Sichtweite:",
-            "Bewölkung:", "Hoch/Tief:", "Sonnenaufgang:", "Sonnenuntergang:"
-        };
-        return de[field];
-    }
-    if (!strcmp(lang, "pl")) {
-        static const char *const pl[TOOLTIP_NFIELDS] = {
-            "Wiatr:", "Wilgotność:", "Ciśnienie:", "Widoczność:",
-            "Przykrycie chmurami:", "Maks./Min.", "Wschód", "Zachód"
-        };
-        return pl[field];
+    for (size_t i = 0; i < sizeof tooltip_labels / sizeof tooltip_labels[0]; i++) {
+        if (strcmp(tooltip_labels[i].lang, lang) == 0)
+            return tooltip_labels[i].labels[field];
     }
     return en[field];
 }
@@ -454,10 +486,10 @@ static const char *tooltip_label(const char *lang, int field)
  * English is the fallback. */
 static const char *tooltip_last_updated(const char *lang)
 {
-    if (!strcmp(lang, "de"))
-        return "Letzte Aktualisierung:";
-    if (!strcmp(lang, "pl"))
-        return "Ostatnia aktualizacja:";
+    for (size_t i = 0; i < sizeof tooltip_labels / sizeof tooltip_labels[0]; i++) {
+        if (strcmp(tooltip_labels[i].lang, lang) == 0)
+            return tooltip_labels[i].last_updated;
+    }
     return "Last updated:";
 }
 
