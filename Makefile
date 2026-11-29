@@ -24,7 +24,7 @@ owmbar: owmbar.c
 	$(CC) $(CFLAGS) $(HARDEN_CFLAGS) -o $@ $< $(LDFLAGS) $(HARDEN_LDFLAGS) $(LDLIBS)
 
 check:
-	$(CC) $(CFLAGS) $(HARDEN_CFLAGS) -DOWMBAR_TEST -Wno-unused-function -Wno-unused-variable -o owmbar-test owmbar.c $(LDFLAGS) $(HARDEN_LDFLAGS) $(LDLIBS) && ./owmbar-test
+	$(CC) $(CFLAGS) $(HARDEN_CFLAGS) -Wno-unused-function -Wno-unused-variable -o owmbar-test owmbar_test.c $(LDFLAGS) $(HARDEN_LDFLAGS) $(LDLIBS) && ./owmbar-test
 
 install: owmbar owmbar.1
 	install -d $(BINDIR)
