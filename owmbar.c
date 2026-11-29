@@ -23,7 +23,7 @@
  * Dependencies: libc + OpenSSL only.
  *
  * Usage: owmbar [--units celsius|fahrenheit] [--time-format 24|12]
- *        [--lang CODE] [--interval SECONDS] [--config PATH]
+ *        [--lang CODE] [--interval SECONDS] [--timeout SECONDS] [--config PATH]
  *        [--lat LAT] [--lon LON] [--forecast-date-format FORMAT]
  *        [--format FORMAT] [--plain] [--no-forecast] [--refresh] [--no-tooltip]
  *        [--tooltip-order LIST] [--rain-chance auto|always] [--once] [-F] [-A] [-h]
@@ -53,7 +53,6 @@
 #define HOST      "api.openweathermap.org"
 #define PORT      "443"
 #define MAX_RESP  (1UL << 18) /* max response size, 256 KiB */
-#define TIMEOUT_S 15
 
 /* OpenWeatherMap icon code (first two digits) -> icon, word */
 static const struct owm {
@@ -108,6 +107,7 @@ static void usage(void)
             "  --time-format 24|12            24-hour (default) or 12-hour time\n"
             "  --lang CODE                    API language code (e.g. de, fr); defaults to system locale\n"
             "  --interval SECONDS             refresh interval in seconds (default: 3600)\n"
+            "  --timeout SECONDS              network timeout in seconds (default: 15)\n"
             "  -c, --config PATH            config file (default: ~/.config/owmbar/config)\n"
             "  --lat LAT                      latitude (requires --lon; overrides config)\n"
             "  --lon LON                      longitude (requires --lat; overrides config)\n"
@@ -211,6 +211,7 @@ struct config {
     char lang[8];    /* API language code (from config) */
     int have_lang;   /* 1 = lang set in config file */
     double interval; /* refresh interval in seconds (default 3600) */
+    int timeout_s;   /* network timeout in seconds (default 15) */
     char forecast_date_format[64]; /* strftime format of the forecast day header */
     int forecast_days; /* days shown in the forecast table (default 0 = all) */
     int rain_chance_always; /* 1 = always show rain chance in forecast cells */
@@ -278,6 +279,7 @@ static int load_config(const char *path, struct config *cfg)
     cfg->fahrenheit = 0;  /* default: celsius */
     cfg->use24 = 1;       /* default: 24h */
     cfg->interval = 3600.0; /* default: 1 hour */
+    cfg->timeout_s = 15;   /* default: 15 seconds */
     cfg->forecast_days = 0; /* default: all days */
     cfg->tooltip_nfields = TOOLTIP_NFIELDS; /* default: all fields, in order */
     for (int i = 0; i < TOOLTIP_NFIELDS; i++)
@@ -348,6 +350,14 @@ static int load_config(const char *path, struct config *cfg)
                 cfg->interval = v;
             else
                 warn_bad_value(p, val);
+        } else if (strcmp(p, "timeout") == 0) {
+            char *end;
+            long v = strtol(val, &end, 10);
+            if (end == val || *end != 0 || v < 1 || v > 86400) {
+                warn_bad_value(p, val);
+            } else {
+                cfg->timeout_s = (int)v;
+            }
         } else if (strcmp(p, "forecast-date-format") == 0) {
             copy_cfg_value(p, val, cfg->forecast_date_format,
                            sizeof cfg->forecast_date_format);
@@ -452,13 +462,13 @@ static int is_number(const char *s)
 /* --- TLS (same pattern as cwttr) -------------------------------------- */
 
 /* Resolve host:port with a timeout; returns 0 on success, -1 on failure. */
-static int resolve_host(const char *host, const char *port, struct addrinfo **res);
+static int resolve_host(const char *host, const char *port, struct addrinfo **res, int timeout_s);
 
 /*
  * Connect with a timeout, so an unresponsive server cannot hang the
  * program. Returns 0 on success, -1 on failure or timeout.
  */
-static int connect_with_timeout(int fd, const struct sockaddr *addr, socklen_t addrlen)
+static int connect_with_timeout(int fd, const struct sockaddr *addr, socklen_t addrlen, int timeout_s)
 {
     int flags = fcntl(fd, F_GETFL, 0);
     if (fcntl(fd, F_SETFL, flags | O_NONBLOCK) != 0)
@@ -470,7 +480,7 @@ static int connect_with_timeout(int fd, const struct sockaddr *addr, socklen_t a
     }
     if (rc == -1 && errno == EINPROGRESS) {
         struct pollfd pfd = {fd, POLLOUT, 0};
-        int pr = poll(&pfd, 1, TIMEOUT_S * 1000);
+        int pr = poll(&pfd, 1, timeout_s * 1000);
         fcntl(fd, F_SETFL, flags);
         if (pr == 1) {
             int so_error = 0;
@@ -491,7 +501,7 @@ static int connect_with_timeout(int fd, const struct sockaddr *addr, socklen_t a
 static SSL_CTX *ssl_ctx = NULL;
 
 static int tls_connect(const char *host, const char *port,
-                       SSL **ssl, int *fd_out)
+                       SSL **ssl, int *fd_out, int timeout_s)
 {
     if (!ssl_ctx) {
         ssl_ctx = SSL_CTX_new(TLS_client_method());
@@ -506,7 +516,7 @@ static int tls_connect(const char *host, const char *port,
         return -1;
 
     struct addrinfo *res = NULL;
-    if (resolve_host(host, port, &res) != 0) {
+    if (resolve_host(host, port, &res, timeout_s) != 0) {
         SSL_free(s);
         return -1;
     }
@@ -516,7 +526,7 @@ static int tls_connect(const char *host, const char *port,
         fd = socket(ai->ai_family, ai->ai_socktype, ai->ai_protocol);
         if (fd < 0)
             continue;
-        if (connect_with_timeout(fd, ai->ai_addr, ai->ai_addrlen) == 0)
+        if (connect_with_timeout(fd, ai->ai_addr, ai->ai_addrlen, timeout_s) == 0)
             break;
         close(fd);
         fd = -1;
@@ -527,7 +537,7 @@ static int tls_connect(const char *host, const char *port,
         return -1;
     }
 
-    struct timeval tv = {TIMEOUT_S, 0};
+    struct timeval tv = {timeout_s, 0};
     setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof tv);
     setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof tv);
 
@@ -630,11 +640,11 @@ static int headers_chunked(const char *resp, const char *sep)
  * status code on a non-200 response (0 if it could not be parsed).
  */
 static int fetch_json(const char *host, const char *port, const char *path,
-                      char **body, int *status)
+                      char **body, int *status, int timeout_s)
 {
     SSL *ssl;
     int fd;
-    if (tls_connect(host, port, &ssl, &fd) != 0)
+    if (tls_connect(host, port, &ssl, &fd, timeout_s) != 0)
         return -1;
 
     char req[1024];
@@ -1188,10 +1198,10 @@ static int round_double(double v)
  * Resolve lat/lon from the client IP via https://ipinfo.io (no key needed).
  * The response contains "loc": "lat,lon".
  */
-static int resolve_ip_location(char *lat, size_t lat_sz, char *lon, size_t lon_sz)
+static int resolve_ip_location(char *lat, size_t lat_sz, char *lon, size_t lon_sz, int timeout_s)
 {
     char *body;
-    if (fetch_json("ipinfo.io", "443", "/", &body, NULL) != 0)
+    if (fetch_json("ipinfo.io", "443", "/", &body, NULL, timeout_s) != 0)
         return -1;
     struct json_value *root = NULL;
     int rc = -1;
@@ -1331,10 +1341,10 @@ static int forecast_cache_valid(const char *lat, const char *lon, int fahrenheit
  * Returns the number of days filled (0-5).
  */
 static int fetch_forecast(const char *host, const char *port, const char *path,
-                          struct day_forecast *days)
+                          struct day_forecast *days, int timeout_s)
 {
     char *body;
-    if (fetch_json(host, port, path, &body, NULL) != 0)
+    if (fetch_json(host, port, path, &body, NULL, timeout_s) != 0)
         return 0;
 
     struct json_value *root = NULL;
@@ -1638,7 +1648,7 @@ static void *dns_resolve_thread(void *arg)
  * result is handed to the caller, which must freeaddrinfo() it. Returns 0
  * on success, -1 on failure or timeout.
  */
-static int resolve_host(const char *host, const char *port, struct addrinfo **res)
+static int resolve_host(const char *host, const char *port, struct addrinfo **res, int timeout_s)
 {
     /* Static argument: never freed, so the detached thread can never write
      * to freed memory (it may still be running getaddrinfo when we time out).
@@ -1656,7 +1666,7 @@ static int resolve_host(const char *host, const char *port, struct addrinfo **re
         return -1;
     pthread_detach(t);
     struct timespec ts = {0, 100 * 1000000}; /* 100 ms */
-    for (int i = 0; i < TIMEOUT_S * 10; i++) {
+    for (int i = 0; i < timeout_s * 10; i++) {
         nanosleep(&ts, &ts);
         if (dns_rc == 0) {
             *res = dns_res;
@@ -1725,7 +1735,7 @@ static int resolve_location(const struct config *cfg, char *lat, size_t lat_sz,
                             char *lon, size_t lon_sz)
 {
     if (cfg->location_ip) {
-        if (resolve_ip_location(lat, lat_sz, lon, lon_sz) != 0) {
+        if (resolve_ip_location(lat, lat_sz, lon, lon_sz, cfg->timeout_s) != 0) {
             if (load_location_cache(lat, lat_sz, lon, lon_sz) != 0)
                 return -1;
         } else {
@@ -1846,7 +1856,7 @@ static void build_tooltip(const struct config *cfg, int fahrenheit, int use24,
         memcpy(days, cached_days, sizeof days);
         ndays = cached_ndays;
     } else {
-        ndays = fetch_forecast(HOST, PORT, fquery, days);
+        ndays = fetch_forecast(HOST, PORT, fquery, days, cfg->timeout_s);
         if (ndays > 0) {
             memcpy(cached_days, days, sizeof days);
             cached_ndays = ndays;
@@ -2039,7 +2049,7 @@ static void do_fetch(const struct config *cfg, int fahrenheit, int use24)
      * rate limit doesn't leave the module showing an error for a whole
      * interval; other HTTP errors are deterministic and not retried. */
     for (int attempt = 0; attempt < 3; attempt++) {
-        rc = fetch_json(HOST, PORT, query, &body, &status);
+        rc = fetch_json(HOST, PORT, query, &body, &status, cfg->timeout_s);
         if (rc == 0)
             break;
         int retry = (rc == -1) || (rc == -2 && status == 429);
@@ -2193,6 +2203,7 @@ int main(int argc, char **argv)
     /* -1 = not set on the command line (fall back to the config file) */
     int use24 = -1, fahrenheit = -1, rain_chance_always = -1, no_forecast = -1, refresh_forecast = -1, plain = -1, no_tooltip = -1, once = 0;
     double interval = -1.0;
+    int timeout_s = -1;
     char forecast_date_format[64] = "";
     char format[128] = "";
     char tooltip_order[256] = "";
@@ -2253,6 +2264,17 @@ int main(int argc, char **argv)
                 fprintf(stderr, "owmbar: --interval must be between 0 and 86400\n");
                 return 1;
             }
+            i++;
+        } else if (!strcmp(argv[i], "--timeout")) {
+            if (i + 1 >= argc)
+                return need_arg("--timeout");
+            char *end;
+            long v = strtol(argv[i + 1], &end, 10);
+            if (end == argv[i + 1] || *end != 0 || v < 1 || v > 86400) {
+                fprintf(stderr, "owmbar: --timeout must be between 1 and 86400\n");
+                return 1;
+            }
+            timeout_s = (int)v;
             i++;
         } else if (!strcmp(argv[i], "--forecast-date-format")) {
             if (i + 1 >= argc)
@@ -2388,6 +2410,8 @@ int main(int argc, char **argv)
                 cfg.no_forecast = no_forecast;
             if (refresh_forecast >= 0)
                 cfg.refresh_forecast = refresh_forecast;
+            if (timeout_s >= 0)
+                cfg.timeout_s = timeout_s;
             if (plain >= 0)
                 cfg.plain = plain;
             if (no_tooltip >= 0)
@@ -2518,7 +2542,7 @@ static void test_load_config(void)
         fprintf(stderr, "FAIL: cannot create %s\n", path);
         return;
     }
-    fputs("api_key=abc123\nunits=fahrenheit\ninterval=300\nlocation=manual\n"
+    fputs("api_key=abc123\nunits=fahrenheit\ninterval=300\ntimeout=30\nlocation=manual\n"
           "lat=40.7128\nlon=-74.0060\n", f);
     fclose(f);
 
@@ -2527,6 +2551,7 @@ static void test_load_config(void)
     CHECK(cfg.have_key == 1);
     CHECK(cfg.fahrenheit == 1);
     CHECK(cfg.interval == 300.0);
+    CHECK(cfg.timeout_s == 30);
     CHECK(cfg.location_ip == 0);
     CHECK(is_number(cfg.lat) && is_number(cfg.lon));
 
@@ -2659,7 +2684,7 @@ static void test_bad_values(void)
         fprintf(stderr, "FAIL: cannot create %s\n", path);
         return;
     }
-    fputs("api_key=abc123\nunits=farenheit\ninterval=inf\nforecast-days=7\n"
+    fputs("api_key=abc123\nunits=farenheit\ninterval=inf\nforecast-days=7\ntimeout=abc\n"
           "location=manual\nlat=40.7128\nlon=-74.0060\n", f);
     fclose(f);
 
@@ -2681,6 +2706,7 @@ static void test_bad_values(void)
     CHECK(cfg.fahrenheit == 0); /* units=farenheit not applied */
     CHECK(cfg.interval == 3600.0); /* interval=inf not applied */
     CHECK(cfg.forecast_days == 0 && cfg.no_forecast == 0); /* forecast-days=7 not applied */
+    CHECK(cfg.timeout_s == 15); /* timeout=abc not applied, default kept */
 
     struct config cfg2 = {0};
     CHECK(load_config(path, &cfg2) == 0);
@@ -2692,7 +2718,7 @@ static void test_bad_values(void)
     FILE *ef = fopen(errpath, "r");
     if (ef) {
         char line[256];
-        int n_units = 0, n_interval = 0, n_days = 0;
+        int n_units = 0, n_interval = 0, n_days = 0, n_timeout = 0;
         while (fgets(line, sizeof line, ef)) {
             if (strstr(line, "units=farenheit"))
                 n_units++;
@@ -2700,11 +2726,14 @@ static void test_bad_values(void)
                 n_interval++;
             else if (strstr(line, "forecast-days=7"))
                 n_days++;
+            else if (strstr(line, "timeout=abc"))
+                n_timeout++;
         }
         fclose(ef);
         CHECK(n_units == 1);
         CHECK(n_interval == 1);
         CHECK(n_days == 1);
+        CHECK(n_timeout == 1);
     }
     remove(errpath);
     remove(path);

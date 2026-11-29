@@ -33,6 +33,7 @@ config file (empty `api_key`, `location=ip`) are created automatically.
 | `time-format`| `24`      | `24` or `12` hour time in the tooltip (AM/PM markers follow the system locale) |
 | `lang`       | system locale | Language for API descriptions (e.g. `de`, `fr`); defaults to the system locale (`LC_ALL`/`LANG`) |
 | `interval`   | `3600`    | Refresh interval in seconds (max 86400) |
+| `timeout`    | `15`      | Network timeout in seconds for DNS resolution, connect and read/write (max 86400) |
 | `forecast-date-format` | `%a %d/%m` | Format of the forecast day header (strftime) |
 | `forecast-days`  | all       | Number of days shown in the tooltip forecast table (`0` hides it, 1–5); default shows all available days |
 | `rain-chance`    | `auto`    | `auto` (default) or `always`; show rain chance in all forecast cells |
@@ -54,7 +55,7 @@ Example:
 
 ## Usage
 
-    owmbar [--units celsius|fahrenheit] [--time-format 24|12] [--lang CODE] [--rain-chance auto|always] [--no-forecast] [--refresh] [--no-tooltip] [--forecast-date-format FORMAT] [--format FORMAT] [--plain] [--interval SECONDS] [--lat LAT] [--lon LON] [-c, --config PATH] [--once] [--no-errors] [-F, --fahrenheit] [-A, --ampm] [-h, --help]
+    owmbar [--units celsius|fahrenheit] [--time-format 24|12] [--lang CODE] [--rain-chance auto|always] [--no-forecast] [--refresh] [--no-tooltip] [--forecast-date-format FORMAT] [--format FORMAT] [--plain] [--interval SECONDS] [--timeout SECONDS] [--lat LAT] [--lon LON] [-c, --config PATH] [--once] [--no-errors] [-F, --fahrenheit] [-A, --ampm] [-h, --help]
 
 The current weather is refetched every cycle, but the forecast table is cached
 for 3 hours (matching the API's grid update interval) to avoid redundant API

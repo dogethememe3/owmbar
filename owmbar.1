@@ -7,6 +7,7 @@ owmbar \- weather display for waybar
 [\fB\-\-time-format\fR 24|12]
 [\fB\-\-lang\fR CODE]
 [\fB\-\-interval\fR SECONDS]
+[\fB\-\-timeout\fR SECONDS]
 [\fB\-\-forecast-date-format\fR FORMAT]
 [\fB\-\-format\fR FORMAT]
 [\fB\-\-plain\fR]
@@ -87,6 +88,10 @@ Language code for the API descriptions (e.g. \fBde\fB, \fBfr\fB). Overrides the
 .B \-\-interval SECONDS
 Refresh interval in seconds. Default: \fB3600\fR.
 The value must be positive and at most 86400 seconds (1 day).
+.TP
+.B \-\-timeout SECONDS
+Network timeout in seconds for DNS resolution, connection and read/write.
+Default: \fB15\fR. The value must be positive and at most 86400 seconds (1 day).
 .TP
 .B \-\-forecast-date-format FORMAT
 strftime format of the forecast day header. Default: \fB%a %d/%m\fR.
