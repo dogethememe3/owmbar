@@ -2,8 +2,10 @@
 #include <stdio.h>
 #include <string.h>
 
-#include "json.h"
-#include "lookup.h"
+#include "config.h"
+#include "forecast.h"
+#include "forecast_table.h"
+#include "icons.h"
 #include "net.h"
 #include "str.h"
 #include "time.h"
@@ -93,135 +95,6 @@ const char *tooltip_last_updated(const char *lang)
     const struct tooltip_lang *l = tooltip_lang_find(lang);
     return l ? l->last_updated : "Last updated:";
 }
-/* Maximum rendered width of a forecast table line, in columns; keeps lines
- * from wrapping in the tooltip and breaking the grid. */
-#define FORECAST_TABLE_MAX_WIDTH 60
-
-/* Render the forecast table (one column per day, one row per 3-hour step,
- * plus a daily high/low row) into tip and return the new position. */
-int append_forecast_table(char *tip, size_t tip_sz, int tl,
-                           const struct day_forecast *days, int ndays,
-                           int use24, const struct config *cfg,
-                           const struct weather *w)
-{
-    /* Horizontal table: one column per day, one row per 3-hour step. */
-    char header[5][64];
-    char cell[5][8][64];
-    char hlcell[5][32];
-    char label[8][36];
-    int colw[5];
-    int nrows = days[0].nblocks;
-    if (nrows > 8)
-        nrows = 8;
-    int lblw = 0;
-    for (int b = 0; b < nrows; b++) {
-        char ftbuf[32];
-        fmt_hour(&days[0].blocks[b].tmt, use24, ftbuf, sizeof ftbuf);
-        snprintf(label[b], sizeof label[b], "%s", ftbuf);
-        int l = (int)utf8_charlen(label[b]);
-        if (l > lblw)
-            lblw = l;
-    }
-    /* High/low row: one row below the 3-hour steps. */
-    int have_hl = 0;
-    for (int d = 0; d < ndays; d++) {
-        if (days[d].ok_tmax && days[d].ok_tmin) {
-            have_hl = 1;
-            break;
-        }
-    }
-    if (have_hl) {
-        int l = (int)utf8_charlen("H/L");
-        if (l > lblw)
-            lblw = l;
-    }
-    for (int d = 0; d < ndays; d++) {
-    #pragma GCC diagnostic push
-    #pragma GCC diagnostic ignored "-Wformat-nonliteral"
-        strftime(header[d], sizeof header[d], cfg->forecast_date_format, &days[d].tmt);
-    #pragma GCC diagnostic pop
-        colw[d] = (int)utf8_charlen(header[d]);
-        int l;
-        for (int b = 0; b < nrows; b++) {
-            if (b < days[d].nblocks) {
-                const struct forecast_block *blk = &days[d].blocks[b];
-                char rain[8] = "", precip[16] = "";
-                if (blk->pop > 0 || cfg->rain_chance_always)
-                    snprintf(rain, sizeof rain, " %d%%",
-                             (int)(blk->pop * 100.0 + 0.5));
-                if (blk->pod > 0) {
-                    if (blk->pod < 1.0)
-                        snprintf(precip, sizeof precip, " %.1fmm", blk->pod);
-                    else
-                        snprintf(precip, sizeof precip, " %dmm",
-                                 (int)(blk->pod + 0.5));
-                }
-                snprintf(cell[d][b], sizeof cell[d][b], "%4d%s %s%s%s",
-                         round_double(blk->temp), w->unit,
-                         owm_lookup(blk->icon)->icon, rain, precip);
-            } else
-                cell[d][b][0] = 0;
-            l = (int)utf8_charlen(cell[d][b]);
-            if (l > colw[d])
-                colw[d] = l;
-        }
-        if (have_hl && days[d].ok_tmax && days[d].ok_tmin)
-            snprintf(hlcell[d], sizeof hlcell[d], "%d%s/%d%s",
-                     round_double(days[d].tmax), w->unit,
-                     round_double(days[d].tmin), w->unit);
-        else
-            hlcell[d][0] = 0;
-        l = (int)utf8_charlen(hlcell[d]);
-        if (l > colw[d])
-            colw[d] = l;
-    }
-    tl = append(tip, tip_sz, tl, "\n");
-    tl = append(tip, tip_sz, tl, "<span font_family='monospace'>");
-    char pad[64];
-    /* Header row: bold day headers, one column per day. The emoji in the
-     * cells render as a single cell, so the character count matches the
-     * rendered width. */
-    pad_left(pad, sizeof pad, "", lblw);
-    tl = append(tip, tip_sz, tl, pad);
-    tl = append(tip, tip_sz, tl, " ");
-    for (int d = 0; d < ndays; d++) {
-        if (d > 0)
-            tl = append(tip, tip_sz, tl, " ");
-        pad_left(pad, sizeof pad, header[d], colw[d]);
-        tl = append(tip, tip_sz, tl, "<b>");
-        tl = append(tip, tip_sz, tl, pad);
-        tl = append(tip, tip_sz, tl, "</b>");
-    }
-    tl = append(tip, tip_sz, tl, "\n");
-    for (int b = 0; b < nrows; b++) {
-        if (b > 0)
-            tl = append(tip, tip_sz, tl, "\n");
-        pad_left(pad, sizeof pad, label[b], lblw);
-        tl = append(tip, tip_sz, tl, pad);
-        tl = append(tip, tip_sz, tl, " ");
-        for (int d = 0; d < ndays; d++) {
-            if (d > 0)
-                tl = append(tip, tip_sz, tl, " ");
-            pad_left(pad, sizeof pad, cell[d][b], colw[d]);
-            tl = append(tip, tip_sz, tl, pad);
-        }
-    }
-    if (have_hl) {
-        tl = append(tip, tip_sz, tl, "\n");
-        pad_left(pad, sizeof pad, "H/L", lblw);
-        tl = append(tip, tip_sz, tl, pad);
-        tl = append(tip, tip_sz, tl, " ");
-        for (int d = 0; d < ndays; d++) {
-            if (d > 0)
-                tl = append(tip, tip_sz, tl, " ");
-            pad_left(pad, sizeof pad, hlcell[d], colw[d]);
-            tl = append(tip, tip_sz, tl, pad);
-        }
-    }
-    tl = append(tip, tip_sz, tl, "</span>");
-    return tl;
-}
-
 /* Build the tooltip (description, measurements, last updated and forecast
  * table). No-op when the tooltip is disabled or in plain mode. */
 void build_tooltip(const struct config *cfg, int fahrenheit, int use24,

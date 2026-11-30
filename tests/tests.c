@@ -3,16 +3,19 @@
  * static functions; OWMBAR_TEST excludes the production main() from the
  * include. */
 #define OWMBAR_TEST
-#include "lookup.c"
-#include "json.c"
-#include "net.c"
-#include "config.c"
-#include "location.c"
-#include "forecast.c"
-#include "time.c"
-#include "str.c"
-#include "tooltip.c"
-#include "owmbar.c"
+#include "../src/icons.c"
+#include "../src/country.c"
+#include "../src/json.c"
+#include "../src/net.c"
+#include "../src/config.c"
+#include "../src/location.c"
+#include "../src/forecast.c"
+#include "../src/time.c"
+#include "../src/str.c"
+#include "../src/tooltip.c"
+#include "../src/forecast_table.c"
+#include "../src/main.c"
+#include "../src/fetch.c"
 
 /* --- tests (make check) ------------------------------------------------- */
 

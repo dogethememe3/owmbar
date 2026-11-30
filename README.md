@@ -182,4 +182,4 @@ Requires `libc`, the OpenSSL development headers, and libm (on Arch Linux:
 
 Or by hand:
 
-    cc -O2 -Wall -Wextra -o owmbar owmbar.c -lssl -lcrypto -pthread -lm
+    cc -O2 -Wall -Wextra -o owmbar src/*.c -lssl -lcrypto -pthread -lm

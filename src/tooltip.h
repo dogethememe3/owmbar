@@ -27,10 +27,6 @@ struct weather {
 void build_tooltip(const struct config *cfg, int fahrenheit, int use24,
                    const char *lat, const char *lon, const struct weather *w,
                    char *tip, size_t tip_sz);
-int append_forecast_table(char *tip, size_t tip_sz, int tl,
-                          const struct day_forecast *days, int ndays,
-                          int use24, const struct config *cfg,
-                          const struct weather *w);
 void render_text(const struct config *cfg, int use24, const struct weather *w,
                  char *text, size_t text_sz);
 const char *tooltip_label(const char *lang, int field);

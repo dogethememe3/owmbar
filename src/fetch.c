@@ -1,0 +1,259 @@
+#define _POSIX_C_SOURCE 200809
+#include <ctype.h>
+#include <math.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "config.h"
+#include "country.h"
+#include "fetch.h"
+#include "icons.h"
+#include "json.h"
+#include "location.h"
+#include "main.h"
+#include "net.h"
+#include "tooltip.h"
+
+/* --no-errors: suppress all error output (set by main). */
+int no_errors = 0;
+
+/* Compass points for wind direction */
+static const char *compass[16] = {
+    "N", "NNE", "NE", "ENE", "E", "ESE", "SE", "SSE",
+    "S", "SSW", "SW", "WSW", "W", "WNW", "NW", "NNW"
+};
+
+static void print_json_escaped(const char *s)
+{
+    for (; *s; s++) {
+        switch (*s) {
+        case '"':  fputs("\\\"", stdout); break;
+        case '\\': fputs("\\\\", stdout); break;
+        case '\n': fputs("\\n", stdout);  break;
+        case '\t': fputs("\\t", stdout);  break;
+        case '\r': fputs("\\r", stdout);  break;
+        default:
+            if ((unsigned char)*s < 0x20)
+                printf("\\u%04x", (unsigned char)*s);
+            else
+                putc(*s, stdout);
+        }
+    }
+}
+
+/* Emit "key":"value" with value JSON-escaped. */
+static void json_field(const char *key, const char *value)
+{
+    fputs("\"", stdout);
+    fputs(key, stdout);
+    fputs("\":\"", stdout);
+    print_json_escaped(value);
+    fputs("\"", stdout);
+}
+/*
+ * Print an error (JSON object, or plain text in --plain mode).
+ *
+ * waybar hides the module when the exec script exits nonzero, so even on
+ * API failure we print an error text and exit 0 to keep it visible.
+ */
+void emit_error(int plain, const char *reason)
+{
+    if (no_errors)
+        return;
+    if (plain) {
+        fprintf(stderr, "owmbar: %s\n", reason);
+        return;
+    }
+    char msg[128];
+    snprintf(msg, sizeof msg, "owmbar: %s", reason);
+    fputs("{", stdout);
+    json_field("text", "⚠️");
+    fputs(",", stdout);
+    json_field("class", "weather-error");
+    fputs(",", stdout);
+    json_field("tooltip", msg);
+    fputs("}\n", stdout);
+    fflush(stdout);
+}
+
+/* Number of fetch attempts per cycle (initial plus retries). */
+#define MAX_FETCH_ATTEMPTS 3
+
+/* Fetch from the API and print one line of JSON (success or error). */
+void do_fetch(const struct config *cfg, int fahrenheit, int use24)
+{
+    char lat[32], lon[32];
+    if (resolve_location(cfg, lat, sizeof lat, lon, sizeof lon) != 0) {
+        emit_error(cfg->plain, "cannot resolve location from IP and no cached location");
+        return;
+    }
+
+    char lang[8];
+    resolve_lang(cfg, lang, sizeof lang);
+
+    char query[512];
+    if (build_query("/data/2.5/weather", lat, lon, cfg->api_key, fahrenheit, lang,
+                    query, sizeof query) != 0) {
+        emit_error(cfg->plain, "API query too long");
+        return;
+    }
+
+    char *body = NULL;
+    int status = 0;
+    int rc = -1;
+    /* Retry connection failures and rate limits so a brief API outage or
+     * rate limit doesn't leave the module showing an error for a whole
+     * interval; other HTTP errors are deterministic and not retried. */
+    for (int attempt = 0; attempt < MAX_FETCH_ATTEMPTS; attempt++) {
+        rc = fetch_json(HOST, PORT, query, &body, &status, cfg->timeout_s);
+        if (rc == 0)
+            break;
+        int retry = (rc == -1) || (rc == -2 && status == 429);
+        if (!retry)
+            break;
+        if (attempt + 1 < MAX_FETCH_ATTEMPTS)
+            sleep_seconds(rc == -2 && status == 429 ? 60.0 : 5.0, NULL);
+    }
+    if (rc == -1) {
+        emit_error(cfg->plain, "cannot connect to api.openweathermap.org");
+        return;
+    }
+    if (rc == -2) {
+        char reason[96];
+        if (status == 429)
+            snprintf(reason, sizeof reason, "rate limited by OpenWeatherMap API (HTTP 429)");
+        else if (status > 0)
+            snprintf(reason, sizeof reason,
+                     "bad response from OpenWeatherMap API (HTTP %d)", status);
+        else
+            snprintf(reason, sizeof reason, "bad response from OpenWeatherMap API");
+        emit_error(cfg->plain, reason);
+        free(body);
+        return;
+    }
+
+    struct weather w = {0};
+    double cod = -1;
+
+    struct json_value *root = NULL;
+    if (json_parse(body, strlen(body), &root) != 0 ||
+        json_obj_num(root, "cod", &cod) != 0 || cod != 200) {
+        emit_error(cfg->plain, "bad response from OpenWeatherMap API");
+        json_free(root);
+        free(body);
+        return;
+    }
+
+    /* The current API nests measurements: temperature/humidity/pressure under
+     * "main", wind under "wind", sunrise/sunset under "sys". */
+    const struct json_value *main = json_obj_get(root, "main");
+    const struct json_value *wind_obj = json_obj_get(root, "wind");
+    const struct json_value *sys = json_obj_get(root, "sys");
+
+    if (json_obj_num(main, "temp", &w.temp) != 0 ||
+        json_obj_num(main, "feels_like", &w.feels) != 0) {
+        emit_error(cfg->plain, "bad response from OpenWeatherMap API");
+        json_free(root);
+        free(body);
+        return;
+    }
+    w.ok_hum = json_obj_num(main, "humidity", &w.humidity) == 0;
+    w.ok_wind = json_obj_num(wind_obj, "speed", &w.wind) == 0;
+    w.ok_pres = json_obj_num(main, "pressure", &w.pressure) == 0;
+    w.ok_vis = json_obj_num(root, "visibility", &w.visibility) == 0;
+    w.ok_deg = json_obj_num(wind_obj, "deg", &w.deg) == 0;
+    w.ok_clouds = json_obj_num(json_obj_get(root, "clouds"), "all", &w.clouds) == 0;
+    w.ok_tmax = json_obj_num(main, "temp_max", &w.tmax) == 0;
+    w.ok_tmin = json_obj_num(main, "temp_min", &w.tmin) == 0;
+    json_obj_num(sys, "sunrise", &w.sunrise);
+    json_obj_num(sys, "sunset", &w.sunset);
+    const char *name_str = json_obj_str(root, "name");
+    if (name_str)
+        snprintf(w.name, sizeof w.name, "%s", name_str);
+
+    const char *country_str = json_obj_str(sys, "country");
+    if (country_str)
+        snprintf(w.country, sizeof w.country, "%s", iso_country_name(country_str));
+
+    const struct json_value *weather = json_obj_get(root, "weather");
+    if (weather && weather->type == JSON_ARRAY && weather->nitems > 0) {
+        const struct json_value *wobj = weather->items[0];
+        const char *icon_str = json_obj_str(wobj, "icon");
+        const char *desc_str = json_obj_str(wobj, "description");
+        if (icon_str)
+            snprintf(w.icon, sizeof w.icon, "%s", icon_str);
+        if (desc_str)
+            snprintf(w.desc, sizeof w.desc, "%s", desc_str);
+    }
+    json_free(root);
+
+    const char *unit = fahrenheit ? "°F" : "°C";
+    const char *wind_unit = fahrenheit ? "mph" : "m/s";
+    w.unit = unit;
+    w.wind_unit = wind_unit;
+    w.t = round_double(w.temp);
+    w.f = round_double(w.feels);
+
+    /* Top-level JSON keys, always emitted to keep the output schema stable. */
+    snprintf(w.feelbuf, sizeof w.feelbuf, "%d%s", w.f, unit);
+    if (w.ok_wind && w.wind > 0)
+        snprintf(w.windbuf, sizeof w.windbuf, "%.1f %s", w.wind, wind_unit);
+
+    const char *cls = owm_lookup(w.icon)->word;
+    if (w.desc[0])
+        w.desc[0] = (char)toupper((unsigned char)w.desc[0]);
+
+    if (w.ok_wind && w.wind > 0) {
+        /* Clamp the direction to [0, 360) so the compass index is always
+         * in range (safe: the parser rejects non-finite numbers). */
+        double d = fmod(w.deg, 360.0);
+        if (d < 0)
+            d += 360.0;
+        snprintf(w.wb, sizeof w.wb, w.ok_deg ? "%.1f %s from %s" : "%.1f %s",
+                 w.wind, wind_unit, compass[(int)((d + 11.25) / 22.5) % 16]);
+    }
+    if (w.ok_hum && w.humidity >= 0 && w.humidity <= 100)
+        snprintf(w.hbuf, sizeof w.hbuf, "%d", (int)w.humidity);
+    if (w.ok_pres && w.pressure > 0)
+        snprintf(w.pbuf, sizeof w.pbuf, "%d", (int)w.pressure);
+    if (w.ok_vis && w.visibility > 0)
+        snprintf(w.vbuf, sizeof w.vbuf, "%.1f", w.visibility / 1000.0);
+    if (w.ok_clouds && w.clouds >= 0 && w.clouds <= 100)
+        snprintf(w.cbuf, sizeof w.cbuf, "%d", round_double(w.clouds));
+    if (w.ok_tmax && w.ok_tmin)
+        snprintf(w.tlbuf, sizeof w.tlbuf, "%d%s / %d%s",
+                 round_double(w.tmax), unit, round_double(w.tmin), unit);
+
+    static char tip[8192];
+    build_tooltip(cfg, fahrenheit, use24, lat, lon, &w, tip, sizeof tip);
+
+    /* Render custom one-line format (wttr.in-style placeholders). */
+    char text[1024] = "";
+    render_text(cfg, use24, &w, text, sizeof text);
+
+    if (cfg->plain) {
+        printf("%s\n", text);
+        fflush(stdout);
+        free(body);
+        return;
+    }
+
+    char clsbuf[64];
+    snprintf(clsbuf, sizeof clsbuf, "weather-%s", cls);
+    fputs("{", stdout);
+    json_field("text", text);
+    fputs(",", stdout);
+    json_field("alt", owm_lookup(w.icon)->word);
+    fputs(",", stdout);
+    json_field("feels_like", w.feelbuf);
+    fputs(",", stdout);
+    json_field("wind", w.windbuf);
+    fputs(",", stdout);
+    json_field("class", clsbuf);
+    fputs(",", stdout);
+    json_field("tooltip", tip);
+    fputs("}\n", stdout);
+    fflush(stdout);
+    free(body);
+}
