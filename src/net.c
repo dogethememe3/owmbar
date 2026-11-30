@@ -365,7 +365,7 @@ int build_query(const char *path, const char *lat, const char *lon,
                         const char *api_key, int fahrenheit, const char *lang,
                         char *out, size_t outsz)
 {
-    if (snprintf(out, outsz, "/%s?lat=%s&lon=%s&appid=%s&units=%s",
+    if (snprintf(out, outsz, "%s?lat=%s&lon=%s&appid=%s&units=%s",
                  path, lat, lon, api_key, fahrenheit ? "imperial" : "metric")
         >= (int)outsz)
         return -1;

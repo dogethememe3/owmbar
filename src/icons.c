@@ -44,7 +44,10 @@ static const struct owm owm_table[100] = {
 const struct owm *owm_lookup(const char *code)
 {
     if (code && code[0] && code[1] &&
-        code[0] >= '0' && code[0] <= '9' && code[1] >= '0' && code[1] <= '9')
-        return &owm_table[(code[0] - '0') * 10 + (code[1] - '0')];
+        code[0] >= '0' && code[0] <= '9' && code[1] >= '0' && code[1] <= '9') {
+        const struct owm *e = &owm_table[(code[0] - '0') * 10 + (code[1] - '0')];
+        if (e->word)
+            return e;
+    }
     return &owm_fallback;
 }
