@@ -17,6 +17,8 @@ midnight (the API grid is aligned to UTC, so the first block is not always
 00:00 in your local timezone). Times follow the `--time-format` option
 (24-hour or 12-hour).
 
+![owmbar in Waybar with tooltip](img/owmbar.png)
+
 ## Configuration
 
 Read from `~/.config/owmbar/config` (KEY=VALUE lines). The file contains an
