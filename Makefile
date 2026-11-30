@@ -15,8 +15,11 @@ DESTDIR ?=
 BINDIR  = $(DESTDIR)$(PREFIX)/bin
 MANDIR  = $(DESTDIR)$(PREFIX)/share/man
 MAN1DIR = $(MANDIR)/man1
+BASHCOMPLETIONDIR = $(DESTDIR)$(PREFIX)/share/bash-completion/completions
+ZSHCOMPLETIONDIR  = $(DESTDIR)$(PREFIX)/share/zsh-completions
+FISHCOMPLETIONDIR = $(DESTDIR)$(PREFIX)/share/fish/completions
 
-.PHONY: all install uninstall clean check
+.PHONY: all install uninstall clean check check-completions
 
 all: owmbar
 
@@ -33,10 +36,29 @@ install: owmbar owmbar.1
 	install -m 755 owmbar $(BINDIR)/owmbar
 	install -d $(MAN1DIR)
 	install -m 644 owmbar.1 $(MAN1DIR)/owmbar.1
+	install -d $(BASHCOMPLETIONDIR)
+	install -m 644 completions/owmbar.bash $(BASHCOMPLETIONDIR)/owmbar.bash
+	install -d $(ZSHCOMPLETIONDIR)
+	install -m 644 completions/_owmbar.zsh $(ZSHCOMPLETIONDIR)/_owmbar.zsh
+	install -d $(FISHCOMPLETIONDIR)
+	install -m 644 completions/owmbar.fish $(FISHCOMPLETIONDIR)/owmbar.fish
 
 uninstall:
 	rm -f $(BINDIR)/owmbar
 	rm -f $(MAN1DIR)/owmbar.1
+	rm -f $(BASHCOMPLETIONDIR)/owmbar.bash
+	rm -f $(ZSHCOMPLETIONDIR)/_owmbar.zsh
+	rm -f $(FISHCOMPLETIONDIR)/owmbar.fish
+
+check-completions:
+	@for shell in "bash completions/owmbar.bash" "zsh completions/_owmbar.zsh" "fish completions/owmbar.fish"; do \
+		set -- $$shell; \
+		if command -v "$$1" >/dev/null 2>&1; then \
+			$$1 -n "$$2" || exit 1; \
+		else \
+			echo "note: $$1 not installed, skipping syntax check of $$2"; \
+		fi; \
+	done
 
 clean:
 	rm -f owmbar owmbar-test
