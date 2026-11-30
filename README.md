@@ -10,12 +10,9 @@ last update time) plus a
 5-day forecast. It loops on its own, refreshing the data every hour
 (configurable via `--interval`).
 
-The forecast covers up to 5 days (default: 3); each day lists all 3-hour blocks with
-the temperature and icon (and rain chance when non-zero, precipitation amount
-in mm when non-zero). Each day starts from the first block after
-midnight (the API grid is aligned to UTC, so the first block is not always
-00:00 in your local timezone). Times follow the `--time-format` option
-(24-hour or 12-hour).
+The forecast covers up to 5 days (default: 3), each day listing 3-hour blocks with
+the temperature and icon; the first block is the first API grid point after local
+midnight.
 
 ![owmbar in Waybar with tooltip](img/owmbar.png)
 
@@ -32,8 +29,8 @@ config file (empty `api_key`, `location=ip`) are created automatically.
 | `lat`        | —         | Latitude, required for `location=manual` |
 | `lon`        | —         | Longitude, required for `location=manual` |
 | `units`      | `celsius` | `celsius` or `fahrenheit` temperature units |
-| `time-format`| `24`      | `24` or `12` hour time in the tooltip (AM/PM markers follow the system locale) |
-| `lang`       | system locale | Language for API descriptions and tooltip labels (e.g. `de`, `pl`); defaults to the system locale (`LC_ALL`/`LANG`) |
+| `time-format`| `24`      | `24` or `12` hour time in the tooltip |
+| `lang`       | system locale | Language for API descriptions; defaults to the system locale |
 | `interval`   | `3600`    | Refresh interval in seconds (max 86400) |
 | `timeout`    | `15`      | Network timeout in seconds for DNS resolution, connect and read/write (max 86400) |
 | `forecast-date-format` | `%a %d/%m` | Format of the forecast day header (strftime) |
@@ -60,10 +57,9 @@ Example:
     owmbar [--units celsius|fahrenheit] [--time-format 24|12] [--lang CODE] [--rain-chance auto|always] [--no-forecast] [--refresh] [--no-tooltip] [--forecast-date-format FORMAT] [--format FORMAT] [--plain] [--interval SECONDS] [--timeout SECONDS] [--lat LAT] [--lon LON] [-c, --config PATH] [--once] [--no-errors] [-h, --help]
 
 The current weather is refetched every cycle, but the forecast table is cached
-for 3 hours (matching the API's grid update interval) to avoid redundant API
-calls. To force a fresh forecast in a running instance, run `owmbar --refresh`
-(it signals the instance to refetch immediately and then exits); with
-`--once` the flag has no effect.
+for 3 hours (matching the API's grid update interval). To force a fresh
+forecast in a running instance, run `owmbar --refresh` (it signals the instance
+to refetch immediately and then exits); with `--once` the flag has no effect.
 
 Intended use is as a Waybar custom module:
 
@@ -113,44 +109,11 @@ missing data renders empty. Empty value = default temperature/feels-like display
 Any standard [strftime](https://man7.org/linux/man-pages/man3/strftime.3.html)
 directive may be used. Default: `%a %d/%m`.
 
-| Directive | Meaning |
-|-----------|---------|
-| `%a`      | Abbreviated weekday name |
-| `%A`      | Full weekday name |
-| `%b`/`%B` | Abbreviated/full month name |
-| `%c`      | Date and time in locale format |
-| `%d`      | Day of month (zero-padded) |
-| `%H`      | Hour 24h (zero-padded) |
-| `%I`      | Hour 12h (zero-padded) |
-| `%j`      | Day of year |
-| `%m`      | Month (zero-padded) |
-| `%M`      | Minute |
-| `%p`      | AM/PM |
-| `%S`      | Second |
-| `%U`      | Week number (Sunday first) |
-| `%u`      | Day of week (1=Mon) |
-| `%w`      | Day of week (0=Sun) |
-| `%W`      | Week number (Monday first) |
-| `%x`      | Date in locale format |
-| `%X`      | Time in locale format |
-| `%y`      | Year without century |
-| `%Y`      | Year with century |
-| `%%`      | Literal percent |
-
 ## Output
 
 One line of JSON per refresh (use `"return-type": "json"` in waybar):
 
     {"text":"-1°C/-3°C","alt":"snow","feels_like":"-3°C","wind":"2.1 m/s","class":"weather-snow","tooltip":"..."}
-
-| Key          | Description |
-|--------------|-------------|
-| `text`       | Current temperature and feels-like, e.g. `-1°C/-3°C` |
-| `alt`        | Weather word (e.g. `snow`) resolved to an icon via waybar's `format-icons` |
-| `feels_like` | Feels-like temperature with unit, e.g. `-3°C` or `-25°F` |
-| `wind`       | Wind speed with unit, e.g. `2.1 m/s` or `1.3 mph`; empty string when unavailable or 0 |
-| `class`      | CSS class, e.g. `weather-snow` |
-| `tooltip`    | HTML tooltip: description, wind, humidity, pressure, visibility, cloud cover, high/low, sunrise, sunset, today's precipitation total, last update time, and the forecast table (with a daily high/low row) |
 
 ## CSS classes
 
