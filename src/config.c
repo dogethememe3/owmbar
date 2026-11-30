@@ -186,11 +186,12 @@ int load_config(const char *path, struct config *cfg)
             else if (strcmp(val, "auto") != 0)
                 warn_bad_value(p, val);
         } else if (strcmp(p, "interval") == 0) {
-            double v = atof(val);
-            if (isfinite(v) && v > 0 && v <= 86400.0)
-                cfg->interval = v;
-            else
+            char *end;
+            double v = strtod(val, &end);
+            if (end == val || *end != 0 || !isfinite(v) || !(v > 0) || v > 86400.0)
                 warn_bad_value(p, val);
+            else
+                cfg->interval = v;
         } else if (strcmp(p, "timeout") == 0) {
             char *end;
             long v = strtol(val, &end, 10);

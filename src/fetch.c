@@ -166,8 +166,14 @@ void do_fetch(const struct config *cfg, int fahrenheit, int use24)
     w.ok_clouds = json_obj_num(json_obj_get(root, "clouds"), "all", &w.clouds) == 0;
     w.ok_tmax = json_obj_num(main, "temp_max", &w.tmax) == 0;
     w.ok_tmin = json_obj_num(main, "temp_min", &w.tmin) == 0;
-    json_obj_num(sys, "sunrise", &w.sunrise);
-    json_obj_num(sys, "sunset", &w.sunset);
+    /* Sunrise/sunset are Unix timestamps; reject out-of-range values so the
+     * (time_t) casts in the renderers are always defined. */
+    if (json_obj_num(sys, "sunrise", &w.sunrise) != 0 ||
+        !(w.sunrise > 0 && w.sunrise <= 4102444800.0)) /* year 2100 */
+        w.sunrise = 0;
+    if (json_obj_num(sys, "sunset", &w.sunset) != 0 ||
+        !(w.sunset > 0 && w.sunset <= 4102444800.0)) /* year 2100 */
+        w.sunset = 0;
     const char *name_str = json_obj_str(root, "name");
     if (name_str)
         snprintf(w.name, sizeof w.name, "%s", name_str);
@@ -216,7 +222,7 @@ void do_fetch(const struct config *cfg, int fahrenheit, int use24)
     if (w.ok_hum && w.humidity >= 0 && w.humidity <= 100)
         snprintf(w.hbuf, sizeof w.hbuf, "%d", (int)w.humidity);
     if (w.ok_pres && w.pressure > 0)
-        snprintf(w.pbuf, sizeof w.pbuf, "%d", (int)w.pressure);
+        snprintf(w.pbuf, sizeof w.pbuf, "%d", round_double(w.pressure));
     if (w.ok_vis && w.visibility > 0)
         snprintf(w.vbuf, sizeof w.vbuf, "%.1f", w.visibility / 1000.0);
     if (w.ok_clouds && w.clouds >= 0 && w.clouds <= 100)

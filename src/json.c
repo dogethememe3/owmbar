@@ -171,6 +171,44 @@ fail:
     return -1;
 }
 
+/* Validate the shape of a JSON number: optional sign, digits, optional
+ * fraction (at least one digit), optional exponent (at least one digit). */
+static int json_number_valid(const char *s)
+{
+    if (*s == '-')
+        s++;
+    int digits = 0;
+    while (*s >= '0' && *s <= '9') {
+        s++;
+        digits++;
+    }
+    if (digits == 0)
+        return 0;
+    if (*s == '.') {
+        s++;
+        int fdigits = 0;
+        while (*s >= '0' && *s <= '9') {
+            s++;
+            fdigits++;
+        }
+        if (fdigits == 0)
+            return 0;
+    }
+    if (*s == 'e' || *s == 'E') {
+        s++;
+        if (*s == '+' || *s == '-')
+            s++;
+        int edigits = 0;
+        while (*s >= '0' && *s <= '9') {
+            s++;
+            edigits++;
+        }
+        if (edigits == 0)
+            return 0;
+    }
+    return *s == 0;
+}
+
 /* Parse a JSON number starting at *p (a digit or '-'); advances *p past it. */
 static int json_parse_number(const char **p, const char *end, double *out)
 {
@@ -187,6 +225,8 @@ static int json_parse_number(const char **p, const char *end, double *out)
         return -1;
     memcpy(tmp, start, len);
     tmp[len] = 0;
+    if (!json_number_valid(tmp))
+        return -1;
     char *endp;
     double v = strtod(tmp, &endp);
     if (endp != tmp + len)

@@ -6,6 +6,7 @@
 #include "forecast.h"
 #include "forecast_table.h"
 #include "icons.h"
+#include "json.h"
 #include "net.h"
 #include "str.h"
 #include "time.h"
@@ -247,7 +248,7 @@ void build_tooltip(const struct config *cfg, int fahrenheit, int use24,
                 if (precip_today < 1.0)
                     snprintf(tbuf, sizeof tbuf, "%.1f", precip_today);
                 else
-                    snprintf(tbuf, sizeof tbuf, "%d", (int)(precip_today + 0.5));
+                    snprintf(tbuf, sizeof tbuf, "%d", round_double(precip_today));
                 tl = append(tip, tip_sz, tl, tbuf);
                 tl = append(tip, tip_sz, tl, " mm\n");
             }
@@ -316,7 +317,7 @@ void render_text(const struct config *cfg, int use24, const struct weather *w,
                     break;
                 case 'P':
                     if (w->ok_pres && w->pressure > 0)
-                        FMT_APPEND("%d hPa", (int)w->pressure);
+                        FMT_APPEND("%d hPa", round_double(w->pressure));
                     break;
                 case 'l':
                     FMT_APPEND("%s", w->name[0] ? w->name : "");

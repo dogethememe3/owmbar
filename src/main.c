@@ -197,8 +197,10 @@ int main(int argc, char **argv)
         } else if (!strcmp(argv[i], "--interval")) {
             if (i + 1 >= argc)
                 return need_arg("--interval");
-            interval = atof(argv[i + 1]);
-            if (!isfinite(interval) || !(interval > 0) || interval > 86400.0) {
+            char *end;
+            interval = strtod(argv[i + 1], &end);
+            if (end == argv[i + 1] || *end != 0 || !isfinite(interval) || !(interval > 0) ||
+                interval > 86400.0) {
                 fprintf(stderr, "owmbar: --interval must be between 0 and 86400\n");
                 return 1;
             }
@@ -252,6 +254,10 @@ int main(int argc, char **argv)
         } else if (!strcmp(argv[i], "--tooltip-order")) {
             if (i + 1 >= argc)
                 return need_arg("--tooltip-order");
+            if (strlen(argv[i + 1]) >= sizeof tooltip_order) {
+                fprintf(stderr, "owmbar: --tooltip-order too long\n");
+                return 1;
+            }
             int order[TOOLTIP_NFIELDS];
             int nfields = 0;
             if (parse_tooltip_order(argv[i + 1], order, &nfields) != 0) {

@@ -60,14 +60,12 @@ int append_forecast_table(char *tip, size_t tip_sz, int tl,
                 const struct forecast_block *blk = &days[d].blocks[b];
                 char rain[8] = "", precip[16] = "";
                 if (blk->pop > 0 || cfg->rain_chance_always)
-                    snprintf(rain, sizeof rain, " %d%%",
-                             (int)(blk->pop * 100.0 + 0.5));
+                    snprintf(rain, sizeof rain, " %d%%", round_double(blk->pop * 100.0));
                 if (blk->pod > 0) {
                     if (blk->pod < 1.0)
                         snprintf(precip, sizeof precip, " %.1fmm", blk->pod);
                     else
-                        snprintf(precip, sizeof precip, " %dmm",
-                                 (int)(blk->pod + 0.5));
+                        snprintf(precip, sizeof precip, " %dmm", round_double(blk->pod));
                 }
                 snprintf(cell[d][b], sizeof cell[d][b], "%4d%s %s%s%s",
                          round_double(blk->temp), w->unit,

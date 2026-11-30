@@ -56,6 +56,19 @@ static void test_json_parse(void)
         v = NULL;
     }
 
+    /* Spec-invalid number shapes are rejected. */
+    CHECK(json_parse("5.", 2, &v) != 0);
+    CHECK(json_parse("-.5", 3, &v) != 0);
+    CHECK(json_parse("1e", 2, &v) != 0);
+    CHECK(json_parse("1e+", 3, &v) != 0);
+    CHECK(json_parse("1-2", 3, &v) != 0);
+    CHECK(json_parse("{\"a\":5.}", 8, &v) != 0);
+    CHECK(json_parse("1.5e3", 5, &v) == 0);
+    if (v) {
+        json_free(v);
+        v = NULL;
+    }
+
     /* Out-of-range numbers clamp instead of undefined behavior. */
     CHECK(round_double(1e308) == INT_MAX);
     CHECK(round_double(-1e308) == INT_MIN);
@@ -637,6 +650,36 @@ static void test_bad_values(void)
     remove(path);
 }
 
+static void test_interval_validation(void)
+{
+    /* Malformed interval values are rejected; the default is kept. (Run after
+     * test_bad_values: each bad value occupies a slot in the warn-once table. */
+    const char *path = "/tmp/owmbar-test-config-interval";
+    FILE *f = fopen(path, "w");
+    if (!f) {
+        fprintf(stderr, "FAIL: cannot create %s\n", path);
+        return;
+    }
+    fputs("api_key=abc123\ninterval=12.5abc\n", f);
+    fclose(f);
+
+    struct config cfg = {0};
+    CHECK(load_config(path, &cfg) == 0);
+    CHECK(cfg.interval == 3600.0);
+
+    /* Valid values are still accepted, including decimals. */
+    f = fopen(path, "w");
+    if (f) {
+        fputs("api_key=abc123\ninterval=12.5\n", f);
+        fclose(f);
+        struct config cfg2 = {0};
+        CHECK(load_config(path, &cfg2) == 0);
+        CHECK(cfg2.interval == 12.5);
+    }
+
+    remove(path);
+}
+
 static void test_dechunk(void)
 {
     char buf[64];
@@ -1182,6 +1225,7 @@ int main(void)
     test_parse_tooltip_order();
     test_ensure_config();
     test_bad_values();
+    test_interval_validation();
     test_warn_once_overflow();
     printf("ran %d tests, %d failures\n", n_tests, n_failures);
     return n_failures == 0 ? 0 : 1;

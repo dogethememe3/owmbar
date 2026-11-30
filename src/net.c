@@ -146,7 +146,8 @@ size_t dechunk(char *buf, size_t len)
         src += n + 2;
         if (size > len - src)
             return -1;
-        memcpy(buf + dst, buf + src, size);
+        /* memmove: the source and destination overlap (dst < src). */
+        memmove(buf + dst, buf + src, size);
         dst += size;
         src += size;
         if (src + 1 >= len || buf[src] != '\r' || buf[src + 1] != '\n')
@@ -288,7 +289,9 @@ int fetch_json(const char *host, const char *port, const char *path,
     return ok ? -2 : -1;
 }
 /* File-scope storage for DNS results: the detached resolver thread writes
- * only here, so a late result can never touch the caller's stack frame. */
+ * only here, so a late result can never touch the caller's stack frame.
+ * Protected by dns_mu; the thread may outlive a timed-out lookup. */
+static pthread_mutex_t dns_mu = PTHREAD_MUTEX_INITIALIZER;
 static int dns_gen = 0; /* generation of the in-flight lookup */
 static struct addrinfo *dns_res = NULL;
 static int dns_rc = 2; /* 2 = pending, 0 = resolved, -1 = failed */
@@ -309,6 +312,7 @@ static void *dns_resolve_thread(void *arg)
     hints.ai_socktype = SOCK_STREAM;
     struct addrinfo *res = NULL;
     if (getaddrinfo(a->host, a->port, &hints, &res) == 0) {
+        pthread_mutex_lock(&dns_mu);
         if (a->gen == dns_gen) {
             /* Store in file-scope storage first, then signal completion. */
             dns_res = res;
@@ -317,9 +321,14 @@ static void *dns_resolve_thread(void *arg)
             /* A newer lookup has started: discard this stale result. */
             freeaddrinfo(res);
         }
-    } else if (a->gen == dns_gen) {
-        dns_rc = -1; /* -1 = failed, 0 = resolved */
+        pthread_mutex_unlock(&dns_mu);
+    } else {
+        pthread_mutex_lock(&dns_mu);
+        if (a->gen == dns_gen)
+            dns_rc = -1; /* -1 = failed, 0 = resolved */
+        pthread_mutex_unlock(&dns_mu);
     }
+    free(a);
     return NULL;
 }
 
@@ -331,31 +340,41 @@ static void *dns_resolve_thread(void *arg)
  */
 static int resolve_host(const char *host, const char *port, struct addrinfo **res, int timeout_s)
 {
-    /* Static argument: never freed, so the detached thread can never write
-     * to freed memory (it may still be running getaddrinfo when we time out).
-     * Safe because resolve_host is only called from the single-threaded main
-     * path. */
-    static struct dns_args a;
+    /* Per-lookup argument, owned by the resolver thread (freed when it
+     * exits), so a thread that outlives a timeout can never read a buffer
+     * the main thread rewrites for the next lookup. */
+    struct dns_args *a = malloc(sizeof *a);
+    if (!a)
+        return -1;
+    pthread_mutex_lock(&dns_mu);
     freeaddrinfo(dns_res); /* free result leaked by a timed-out lookup */
     dns_res = NULL;
-    a.host = host;
-    a.port = port;
-    a.gen = ++dns_gen;
+    a->host = host;
+    a->port = port;
+    a->gen = ++dns_gen;
     dns_rc = 2; /* 2 = pending, 0 = resolved, -1 = failed */
+    pthread_mutex_unlock(&dns_mu);
     pthread_t t;
-    if (pthread_create(&t, NULL, dns_resolve_thread, &a) != 0)
+    if (pthread_create(&t, NULL, dns_resolve_thread, a) != 0) {
+        free(a);
         return -1;
+    }
     pthread_detach(t);
     struct timespec ts = {0, 100 * 1000000}; /* 100 ms */
     for (int i = 0; i < timeout_s * 10; i++) {
         nanosleep(&ts, &ts);
+        pthread_mutex_lock(&dns_mu);
         if (dns_rc == 0) {
             *res = dns_res;
             dns_res = NULL; /* ownership transfers to the caller */
+            pthread_mutex_unlock(&dns_mu);
             return 0;
         }
-        if (dns_rc == -1)
+        if (dns_rc == -1) {
+            pthread_mutex_unlock(&dns_mu);
             return -1;
+        }
+        pthread_mutex_unlock(&dns_mu);
     }
     return -1; /* timed out */
 }
