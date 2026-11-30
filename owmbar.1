@@ -43,12 +43,19 @@ when non-zero), wrapped in a monospace font so the columns stay aligned. The \fB
 feels-like temperature and wind speed as formatted strings with units, so they can be used directly in waybar formats;
 \fBwind\fR is an empty string when unavailable or zero.
 .PP
+The {icon} placeholder is filled by waybar from \fBformat-icons\fB (an
+object keyed by the \fBalt\fB value owmbar emits: \fBsunny\fB,
+\fBpartly_cloudy\fB, \fBcloudy\fB, \fBraining\fB, \fBlight_rain\fB,
+\fBstorm\fB, \fBsnow\fB, \fBmist\fB). Alternatively, embed the icon in the
+text with the \fB%c\fB format placeholder and omit {icon}. The placeholders
+are documented in \fBwaybar-custom(5)\fB.
+.PP
 By default the program loops, printing a new line every hour and sleeping
 between refreshes. To use it as a waybar module, set \fBreturn-type\fR to
 \fBjson\fR and, for crash recovery, a positive \fBrestart-interval\fB:
 .RS
 "custom/weather": {
-    "format": "{} {icon}",
+    "format": "{text} {icon}",
     "tooltip": true,
     "restart-interval": 60,
     "exec": "owmbar --units celsius --time-format 24 --interval 3600",
