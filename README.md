@@ -16,6 +16,38 @@ midnight.
 
 ![owmbar in Waybar with tooltip](img/owmbar.png)
 
+## Usage
+
+    owmbar [--units celsius|fahrenheit] [--time-format 24|12] [--lang CODE] [--rain-chance auto|always] [--no-forecast] [--refresh] [--no-tooltip] [--forecast-date-format FORMAT] [--format FORMAT] [--plain] [--interval SECONDS] [--timeout SECONDS] [--lat LAT] [--lon LON] [-c, --config PATH] [--once] [--no-errors] [-h, --help]
+
+The current weather is refetched every cycle, but the forecast table is cached
+for 3 hours (matching the API's grid update interval). To force a fresh
+forecast in a running instance, run `owmbar --refresh` (it signals the instance
+to refetch immediately and then exits); with `--once` the flag has no effect.
+
+Intended use is as a Waybar custom module:
+
+    "custom/weather": {
+        "format": "{text} {icon}",
+        "tooltip": true,
+        "restart-interval": 60,
+        "exec": "owmbar --units celsius --time-format 24 --interval 3600",
+        "exec-if": "which owmbar",
+        "return-type": "json",
+        "format-icons": {
+            "sunny": "☀️",
+            "partly_cloudy": "🌤️",
+            "cloudy": "☁️",
+            "raining": "🌧️",
+            "light_rain": "🌦️",
+            "storm": "⛈️",
+            "snow": "❄️",
+            "mist": "🌫️"
+        }
+    }
+
+See `owmbar(1)` for the full option reference and defaults.
+
 ## Configuration
 
 Read from `~/.config/owmbar/config` (KEY=VALUE lines). The file contains an
@@ -53,38 +85,6 @@ Example:
     # lat=40.7128   # used only when location=manual
     # lon=-74.0060
 
-## Usage
-
-    owmbar [--units celsius|fahrenheit] [--time-format 24|12] [--lang CODE] [--rain-chance auto|always] [--no-forecast] [--refresh] [--no-tooltip] [--forecast-date-format FORMAT] [--format FORMAT] [--plain] [--interval SECONDS] [--timeout SECONDS] [--lat LAT] [--lon LON] [-c, --config PATH] [--once] [--no-errors] [-h, --help]
-
-The current weather is refetched every cycle, but the forecast table is cached
-for 3 hours (matching the API's grid update interval). To force a fresh
-forecast in a running instance, run `owmbar --refresh` (it signals the instance
-to refetch immediately and then exits); with `--once` the flag has no effect.
-
-Intended use is as a Waybar custom module:
-
-    "custom/weather": {
-        "format": "{text} {icon}",
-        "tooltip": true,
-        "restart-interval": 60,
-        "exec": "owmbar --units celsius --time-format 24 --interval 3600",
-        "exec-if": "which owmbar",
-        "return-type": "json",
-        "format-icons": {
-            "sunny": "☀️",
-            "partly_cloudy": "🌤️",
-            "cloudy": "☁️",
-            "raining": "🌧️",
-            "light_rain": "🌦️",
-            "storm": "⛈️",
-            "snow": "❄️",
-            "mist": "🌫️"
-        }
-    }
-
-See `owmbar(1)` for the full option reference and defaults.
-
 ## Format placeholders
 
 ### `--format` / `format` (custom one-line format)
@@ -110,12 +110,6 @@ missing data renders empty. Empty value = default temperature display.
 Any standard [strftime](https://man7.org/linux/man-pages/man3/strftime.3.html)
 directive may be used. Default: `%a %d/%m`.
 
-## Output
-
-One line of JSON per refresh (use `"return-type": "json"` in waybar):
-
-    {"text":"-1°C","alt":"snow","feels_like":"-3°C","wind":"2.1 m/s","class":"weather-snow","tooltip":"..."}
-
 ## CSS classes
 
 The `class` key carries a `weather-*` class derived from the weather icon code
@@ -137,15 +131,27 @@ your waybar theme, e.g.:
 | `weather-mist`          | Mist / fog / drizzle             | 45, 48, 50–53  |
 | `weather-error`         | API failure (no data)            | —              |
 
-## Compilation
+## Compiling (Arch Linux)
 
-Requires `libc`, the OpenSSL development headers, and libm (on Arch Linux:
-`pacman -S gcc make openssl`).
+Requirements: a C compiler, the OpenSSL development headers, and libm:
 
-    make            # builds ./owmbar
-    make install    # installs to /usr/local/bin/owmbar and the man page
-                    # (needs root; override with PREFIX=$HOME/.local)
+```
+sudo pacman -S gcc make openssl
+```
 
-Or by hand:
+Build with make:
 
-    cc -O2 -Wall -Wextra -o owmbar src/*.c -lssl -lcrypto -pthread -lm
+```
+make
+sudo make install        # installs to /usr/local/bin/owmbar, the man page, and shell completions
+```
+
+or directly:
+
+```
+cc -O2 -Wall -Wextra -o owmbar src/*.c -lssl -lcrypto -pthread -lm
+```
+
+No other dependencies — it uses only libc, libm, and OpenSSL. Use
+`PREFIX=$HOME/.local make install` to install under your home directory.
+After installing, read the manual with `man owmbar`.
