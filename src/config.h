@@ -24,6 +24,8 @@ struct config {
     char lon[32];
     int have_key, have_lat, have_lon;
     int location_ip; /* 1 = resolve from IP (default), 0 = use lat/lon */
+    char location_providers[128]; /* comma-separated IP geolocation providers,
+                                     tried in order (default: "ipinfo") */
     int fahrenheit;  /* 1 = fahrenheit, 0 = celsius (default) */
     int use24;       /* 1 = 24h (default), 0 = 12h */
     char lang[8];    /* API language code (from config) */

@@ -128,6 +128,121 @@ static void test_load_config(void)
     remove(path);
 }
 
+static void test_location_providers(void)
+{
+    /* Known and unknown provider names. */
+    CHECK(location_provider_valid("ipinfo") == 1);
+    CHECK(location_provider_valid("ipadresimne") == 1);
+    CHECK(location_provider_valid("bogus") == 0);
+    CHECK(location_provider_valid("") == 0);
+
+    /* Comma-separated lists of known names are valid. */
+    CHECK(location_provider_list_valid("ipinfo") == 1);
+    CHECK(location_provider_list_valid("ipinfo,ip-info") == 1);
+    CHECK(location_provider_list_valid(
+            "ipinfo,ip-info,ipdata,openipdata,hackmyip,ipaddress-you,ipadresimne") == 1);
+    CHECK(location_provider_list_valid("ipinfo,bogus") == 0);
+    CHECK(location_provider_list_valid("bogus") == 0);
+    CHECK(location_provider_list_valid("") == 0);
+
+    char lat[32], lon[32];
+    struct json_value *v = NULL;
+
+    /* ipinfo.io: "loc": "lat,lon" */
+    CHECK(json_parse("{\"loc\":\"40.7128,-74.0060\"}", strlen("{\"loc\":\"40.7128,-74.0060\"}"), &v) == 0);
+    if (v) {
+        CHECK(parse_loc(v, lat, sizeof lat, lon, sizeof lon) == 0);
+        CHECK(strcmp(lat, "40.7128") == 0 && strcmp(lon, "-74.0060") == 0);
+        json_free(v);
+        v = NULL;
+    }
+
+    /* ipinfo.io: a non-numeric loc is rejected. */
+    CHECK(json_parse("{\"loc\":\"abc\"}", strlen("{\"loc\":\"abc\"}"), &v) == 0);
+    if (v) {
+        CHECK(parse_loc(v, lat, sizeof lat, lon, sizeof lon) != 0);
+        json_free(v);
+        v = NULL;
+    }
+
+    /* ipdata.free / openipdata.org: numeric latitude/longitude. */
+    CHECK(json_parse("{\"latitude\":40.7128,\"longitude\":-74.0060}",
+                     strlen("{\"latitude\":40.7128,\"longitude\":-74.0060}"), &v) == 0);
+    if (v) {
+        CHECK(parse_num_pair(v, "latitude", "longitude", lat, sizeof lat, lon, sizeof lon) == 0);
+        CHECK(is_number(lat) && is_number(lon));
+        json_free(v);
+        v = NULL;
+    }
+
+    /* ip-info.com: falls back to numbers when loc is missing. */
+    CHECK(json_parse("{\"latitude\":40.7128,\"longitude\":-74.0060}",
+                     strlen("{\"latitude\":40.7128,\"longitude\":-74.0060}"), &v) == 0);
+    if (v) {
+        CHECK(parse_ip_info(v, lat, sizeof lat, lon, sizeof lon) == 0);
+        CHECK(is_number(lat) && is_number(lon));
+        json_free(v);
+        v = NULL;
+    }
+
+    /* hackmyip.com: nested data.location, string values. */
+    CHECK(json_parse("{\"data\":{\"location\":{\"latitude\":\"50.79646\",\"longitude\":\"19.12409\"}}}",
+                     strlen("{\"data\":{\"location\":{\"latitude\":\"50.79646\",\"longitude\":\"19.12409\"}}}"), &v) == 0);
+    if (v) {
+        CHECK(parse_hackmyip(v, lat, sizeof lat, lon, sizeof lon) == 0);
+        CHECK(strcmp(lat, "50.79646") == 0 && strcmp(lon, "19.12409") == 0);
+        json_free(v);
+        v = NULL;
+    }
+
+    /* ipaddress.you: nested geo_city.location, numbers. */
+    CHECK(json_parse("{\"geo_city\":{\"location\":{\"latitude\":37.751,\"longitude\":-122.419}}}",
+                     strlen("{\"geo_city\":{\"location\":{\"latitude\":37.751,\"longitude\":-122.419}}}"), &v) == 0);
+    if (v) {
+        CHECK(parse_ipaddress_you(v, lat, sizeof lat, lon, sizeof lon) == 0);
+        CHECK(is_number(lat) && is_number(lon));
+        json_free(v);
+        v = NULL;
+    }
+
+    /* ipadresimne.net: nested location, numbers. */
+    CHECK(json_parse("{\"location\":{\"latitude\":37.422,\"longitude\":-122.085}}",
+                     strlen("{\"location\":{\"latitude\":37.422,\"longitude\":-122.085}}"), &v) == 0);
+    if (v) {
+        CHECK(parse_ipadresimne(v, lat, sizeof lat, lon, sizeof lon) == 0);
+        CHECK(is_number(lat) && is_number(lon));
+        json_free(v);
+        v = NULL;
+    }
+
+    /* Config file parsing: a valid list is stored, an invalid one keeps the
+     * default. */
+    const char *path = "/tmp/owmbar-test-providers";
+    FILE *f = fopen(path, "w");
+    if (!f) {
+        fprintf(stderr, "FAIL: cannot create %s\n", path);
+        return;
+    }
+    fputs("api_key=abc123\nlocation-providers=ipinfo,ip-info\n", f);
+    fclose(f);
+    struct config cfg = {0};
+    CHECK(load_config(path, &cfg) == 0);
+    CHECK(strcmp(cfg.location_providers, "ipinfo,ip-info") == 0);
+    remove(path);
+
+    f = fopen(path, "w");
+    if (!f) {
+        fprintf(stderr, "FAIL: cannot create %s\n", path);
+        return;
+    }
+    fputs("api_key=abc123\nlocation-providers=ipinfo,bogus\n", f);
+    fclose(f);
+    struct config cfg2 = {0};
+    CHECK(load_config(path, &cfg2) == 0);
+    CHECK(strcmp(cfg2.location_providers, "ipinfo") == 0);
+    remove(path);
+}
+
 static void test_truncated_values(void)
 {
     const char *path = "/tmp/owmbar-test-config-trunc";
@@ -1045,6 +1160,7 @@ int main(void)
     test_json_parse();
     test_is_number();
     test_load_config();
+    test_location_providers();
     test_truncated_values();
     test_tooltip_order();
     test_pad_left();

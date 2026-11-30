@@ -11,37 +11,184 @@
 /* --- location resolution ------------------------------------------------ */
 
 /*
- * Resolve lat/lon from the client IP via https://ipinfo.io (no key needed).
- * The response contains "loc": "lat,lon".
+ * Supported IP geolocation providers (all free, no API key needed). Each
+ * entry maps the name used in the location-providers config key to the host,
+ * port and path of its JSON endpoint, and the parser for its response.
  */
-static int resolve_ip_location(char *lat, size_t lat_sz, char *lon, size_t lon_sz, int timeout_s)
+struct ip_provider {
+    const char *name;  /* name in the location-providers config key */
+    const char *host;  /* hostname */
+    const char *port;  /* port */
+    const char *path;  /* request path */
+    int (*parse)(const struct json_value *root, char *lat, size_t lat_sz,
+                 char *lon, size_t lon_sz);
+};
+
+/* Parse "loc": "lat,lon" (ipinfo.io, ip-info.com). */
+static int parse_loc(const struct json_value *root, char *lat, size_t lat_sz,
+                     char *lon, size_t lon_sz)
 {
-    char *body;
-    if (fetch_json("ipinfo.io", "443", "/", &body, NULL, timeout_s) != 0)
+    const char *loc = json_obj_str(root, "loc");
+    if (!loc)
         return -1;
-    struct json_value *root = NULL;
-    int rc = -1;
-    if (json_parse(body, strlen(body), &root) == 0) {
-        const char *loc = json_obj_str(root, "loc");
-        if (loc) {
-            const char *comma = strchr(loc, ',');
-            if (comma) {
-                size_t lat_len = (size_t)(comma - loc);
-                size_t lon_len = strlen(comma + 1);
-                if (lat_len < lat_sz && lon_len < lon_sz) {
-                    memcpy(lat, loc, lat_len);
-                    lat[lat_len] = 0;
-                    memcpy(lon, comma + 1, lon_len);
-                    lon[lon_len] = 0;
-                    if (is_number(lat) && is_number(lon))
-                        rc = 0;
-                }
-            }
+    const char *comma = strchr(loc, ',');
+    if (!comma)
+        return -1;
+    size_t lat_len = (size_t)(comma - loc);
+    size_t lon_len = strlen(comma + 1);
+    if (lat_len >= lat_sz || lon_len >= lon_sz)
+        return -1;
+    memcpy(lat, loc, lat_len);
+    lat[lat_len] = 0;
+    memcpy(lon, comma + 1, lon_len);
+    lon[lon_len] = 0;
+    return is_number(lat) && is_number(lon) ? 0 : -1;
+}
+
+/* Parse "latitude"/"longitude" as JSON numbers. */
+static int parse_num_pair(const struct json_value *root, const char *lat_key,
+                          const char *lon_key, char *lat, size_t lat_sz,
+                          char *lon, size_t lon_sz)
+{
+    double lat_v, lon_v;
+    if (json_obj_num(root, lat_key, &lat_v) != 0)
+        return -1;
+    if (json_obj_num(root, lon_key, &lon_v) != 0)
+        return -1;
+    if (snprintf(lat, lat_sz, "%g", lat_v) >= (int)lat_sz)
+        return -1;
+    if (snprintf(lon, lon_sz, "%g", lon_v) >= (int)lon_sz)
+        return -1;
+    return 0;
+}
+
+/* ip-info.com: "loc", falling back to numeric latitude/longitude. */
+static int parse_ip_info(const struct json_value *root, char *lat, size_t lat_sz,
+                         char *lon, size_t lon_sz)
+{
+    if (parse_loc(root, lat, lat_sz, lon, lon_sz) == 0)
+        return 0;
+    return parse_num_pair(root, "latitude", "longitude", lat, lat_sz, lon, lon_sz);
+}
+
+/* ipdata.free: numeric latitude/longitude. */
+static int parse_ipdata(const struct json_value *root, char *lat, size_t lat_sz,
+                        char *lon, size_t lon_sz)
+{
+    return parse_num_pair(root, "latitude", "longitude", lat, lat_sz, lon, lon_sz);
+}
+
+/* openipdata.org: numeric latitude/longitude. */
+static int parse_openipdata(const struct json_value *root, char *lat, size_t lat_sz,
+                            char *lon, size_t lon_sz)
+{
+    return parse_num_pair(root, "latitude", "longitude", lat, lat_sz, lon, lon_sz);
+}
+
+/* hackmyip.com: data.location.latitude/longitude (strings). */
+static int parse_hackmyip(const struct json_value *root, char *lat, size_t lat_sz,
+                          char *lon, size_t lon_sz)
+{
+    const struct json_value *data = json_obj_get(root, "data");
+    if (!data)
+        return -1;
+    const struct json_value *location = json_obj_get(data, "location");
+    if (!location)
+        return -1;
+    const char *lat_s = json_obj_str(location, "latitude");
+    const char *lon_s = json_obj_str(location, "longitude");
+    if (!lat_s || !lon_s || !is_number(lat_s) || !is_number(lon_s))
+        return -1;
+    if (snprintf(lat, lat_sz, "%s", lat_s) >= (int)lat_sz)
+        return -1;
+    if (snprintf(lon, lon_sz, "%s", lon_s) >= (int)lon_sz)
+        return -1;
+    return 0;
+}
+
+/* ipaddress.you: geo_city.location.latitude/longitude (numbers). */
+static int parse_ipaddress_you(const struct json_value *root, char *lat, size_t lat_sz,
+                               char *lon, size_t lon_sz)
+{
+    const struct json_value *city = json_obj_get(root, "geo_city");
+    if (!city)
+        return -1;
+    return parse_num_pair(json_obj_get(city, "location"), "latitude", "longitude",
+                          lat, lat_sz, lon, lon_sz);
+}
+
+/* ipadresimne.net: location.latitude/longitude (numbers). */
+static int parse_ipadresimne(const struct json_value *root, char *lat, size_t lat_sz,
+                             char *lon, size_t lon_sz)
+{
+    return parse_num_pair(json_obj_get(root, "location"), "latitude", "longitude",
+                          lat, lat_sz, lon, lon_sz);
+}
+
+static const struct ip_provider location_providers[] = {
+    { "ipinfo", "ipinfo.io", "443", "/", parse_loc },
+    { "ip-info", "ip-info.com", "443", "/json", parse_ip_info },
+    { "ipdata", "ipdata.free", "443", "/", parse_ipdata },
+    { "openipdata", "openipdata.org", "443", "/json", parse_openipdata },
+    { "hackmyip", "hackmyip.com", "443", "/api/ip", parse_hackmyip },
+    { "ipaddress-you", "ipaddress.you", "443", "/api/ip", parse_ipaddress_you },
+    { "ipadresimne", "ipadresimne.net", "443", "/en/json", parse_ipadresimne },
+};
+
+/*
+ * Resolve lat/lon from the client IP. Tries each provider in the configured
+ * list (comma-separated, first success wins); 0 on success, -1 if none did.
+ */
+static int resolve_ip_location(const char *providers, char *lat, size_t lat_sz,
+                               char *lon, size_t lon_sz, int timeout_s)
+{
+    char buf[256];
+    if (snprintf(buf, sizeof buf, "%s", providers) >= (int)sizeof buf)
+        return -1;
+    for (char *tok = strtok(buf, ","); tok; tok = strtok(NULL, ",")) {
+        for (size_t i = 0; i < sizeof location_providers / sizeof location_providers[0]; i++) {
+            if (strcmp(tok, location_providers[i].name) != 0)
+                continue;
+            char *body;
+            if (fetch_json(location_providers[i].host, location_providers[i].port,
+                           location_providers[i].path, &body, NULL, timeout_s) != 0)
+                continue;
+            struct json_value *root = NULL;
+            int rc = -1;
+            if (json_parse(body, strlen(body), &root) == 0 &&
+                location_providers[i].parse(root, lat, lat_sz, lon, lon_sz) == 0)
+                rc = 0;
+            json_free(root);
+            free(body);
+            if (rc == 0)
+                return 0;
         }
-        json_free(root);
     }
-    free(body);
-    return rc;
+    return -1;
+}
+
+/* 1 if name is a known provider name. */
+int location_provider_valid(const char *name)
+{
+    for (size_t i = 0; i < sizeof location_providers / sizeof location_providers[0]; i++)
+        if (strcmp(name, location_providers[i].name) == 0)
+            return 1;
+    return 0;
+}
+
+/* 1 if list is a comma-separated list of known provider names. */
+int location_provider_list_valid(const char *list)
+{
+    if (!list[0])
+        return 0;
+    char buf[256];
+    if (strlen(list) >= sizeof buf)
+        return 0;
+    snprintf(buf, sizeof buf, "%s", list);
+    for (char *tok = strtok(buf, ","); tok; tok = strtok(NULL, ","))
+        if (!location_provider_valid(tok))
+            return 0;
+    return 1;
 }
 
 /* Path of the location cache file in the XDG cache directory; 0 on success. */
@@ -117,7 +264,8 @@ int resolve_location(const struct config *cfg, char *lat, size_t lat_sz,
                      char *lon, size_t lon_sz)
 {
     if (cfg->location_ip) {
-        if (resolve_ip_location(lat, lat_sz, lon, lon_sz, cfg->timeout_s) != 0) {
+        if (resolve_ip_location(cfg->location_providers, lat, lat_sz, lon, lon_sz,
+                                cfg->timeout_s) != 0) {
             if (load_location_cache(lat, lat_sz, lon, lon_sz) != 0)
                 return -1;
         } else {

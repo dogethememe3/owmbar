@@ -25,7 +25,8 @@ config file (empty `api_key`, `location=ip`) are created automatically.
 | Key          | Default   | Description |
 |--------------|-----------|-------------|
 | `api_key`    | —         | OpenWeatherMap API key (required) |
-| `location`   | `ip`      | `ip` resolves the location from the client IP via [ipinfo.io](https://ipinfo.io); `manual` uses `lat`/`lon` below |
+| `location`   | `ip`      | `ip` resolves the location from the client IP via the providers in `location-providers` (default: [ipinfo.io](https://ipinfo.io)); `manual` uses `lat`/`lon` below |
+| `location-providers` | `ipinfo` | Comma-separated list of IP geolocation providers tried in order (e.g. `ipinfo,ip-info`); available: `ipinfo`, `ip-info`, `ipdata`, `openipdata`, `hackmyip`, `ipaddress-you`, `ipadresimne` |
 | `lat`        | —         | Latitude, required for `location=manual` |
 | `lon`        | —         | Longitude, required for `location=manual` |
 | `units`      | `celsius` | `celsius` or `fahrenheit` temperature units |

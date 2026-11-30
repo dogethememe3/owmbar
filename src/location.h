@@ -8,4 +8,9 @@
 int resolve_location(const struct config *cfg, char *lat, size_t lat_sz,
                      char *lon, size_t lon_sz);
 
+/* 1 if name is a known IP geolocation provider (location-providers key). */
+int location_provider_valid(const char *name);
+/* 1 if list is a comma-separated list of known provider names. */
+int location_provider_list_valid(const char *list);
+
 #endif

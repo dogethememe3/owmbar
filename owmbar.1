@@ -167,11 +167,22 @@ OpenWeatherMap API key (required).
 .TP
 .B location
 \fBip\fB (default) or \fBmanual\fB. With \fBip\fB, the latitude and longitude
-are resolved automatically from the client IP via
+are resolved automatically from the client IP via the providers listed in
+\fBlocation-providers\fB (default: \fBipinfo\fB, i.e.
 .B https://ipinfo.io
-(no key needed); the \fBlat\fB and \fBlon\fB keys are ignored.
+, no key needed); the \fBlat\fB and \fBlon\fB keys are ignored.
 With \fBmanual\fB, the \fBlat\fB and \fBlon\fB keys are used and must be
 valid numbers.
+.TP
+.B location-providers
+Comma-separated list of IP geolocation providers to try, in order, when
+\fBlocation=ip\fB (e.g. \fBipinfo,ip-info,ipdata\fB). Available providers:
+\fBipinfo\fB (https://ipinfo.io), \fBip-info\fB (https://ip-info.com),
+\fBipdata\fB (https://ipdata.free), \fBopenipdata\fB (https://openipdata.org),
+\fBhackmyip\fB (https://hackmyip.com), \fBipaddress-you\fB (https://ipaddress.you),
+\fBipadresimne\fB (https://ipadresimne.net). All are free and require no API
+key. Default: \fBipinfo\fB. The location cache (see below) is used as a last
+resort when all providers fail.
 .TP
 .B lat
 Latitude (required for \fBlocation=manual\fB).

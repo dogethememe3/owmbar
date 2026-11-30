@@ -11,6 +11,7 @@
 #include <unistd.h>
 
 #include "config.h"
+#include "location.h"
 
 static const char *tooltip_field_names[] = {
     "wind", "humidity", "pressure", "visibility",
@@ -107,6 +108,7 @@ int load_config(const char *path, struct config *cfg)
     if (!f)
         return -1;
     cfg->location_ip = 1; /* default: resolve location from IP */
+    snprintf(cfg->location_providers, sizeof cfg->location_providers, "%s", "ipinfo");
     cfg->fahrenheit = 0;  /* default: celsius */
     cfg->use24 = 1;       /* default: 24h */
     cfg->interval = 3600.0; /* default: 1 hour */
@@ -152,6 +154,14 @@ int load_config(const char *path, struct config *cfg)
             if (strcmp(val, "manual") == 0)
                 cfg->location_ip = 0;
             else if (strcmp(val, "ip") != 0)
+                warn_bad_value(p, val);
+        } else if (strcmp(p, "location-providers") == 0) {
+            /* Comma-separated list of IP geolocation providers, tried in
+             * order; only known provider names are accepted. */
+            if (location_provider_list_valid(val))
+                copy_cfg_value(p, val, cfg->location_providers,
+                               sizeof cfg->location_providers);
+            else
                 warn_bad_value(p, val);
         } else if (strcmp(p, "units") == 0) {
             if (strcmp(val, "fahrenheit") == 0)
@@ -264,6 +274,7 @@ int ensure_config(const char *path)
         "# Put your OpenWeatherMap API key in api_key.\n"
         "api_key=\n"
         "location=ip\n"
+        "# location-providers=ipinfo,ip-info,ipdata,openipdata,hackmyip,ipaddress-you,ipadresimne\n"
         "# lat=\n"
         "# lon=\n"
         "# units=celsius|fahrenheit\n"
