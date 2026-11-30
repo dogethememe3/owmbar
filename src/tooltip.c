@@ -340,6 +340,6 @@ void render_text(const struct config *cfg, int use24, const struct weather *w,
 #undef FMT_APPEND
         text[x] = 0;
     } else {
-        snprintf(text, text_sz, "%d%s/%d%s", w->t, w->unit, w->f, w->unit);
+        snprintf(text, text_sz, "%d%s", w->t, w->unit);
     }
 }

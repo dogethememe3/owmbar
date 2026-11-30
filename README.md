@@ -4,7 +4,7 @@ Weather display for [Waybar](https://github.com/Alexays/Waybar), backed by
 [OpenWeatherMap](https://openweathermap.org/).
 
 owmbar shows the current weather in a Waybar custom-script module: icon and
-temperature (and feels-like) in the bar, with a tooltip carrying the details (wind,
+temperature in the bar, with a tooltip carrying the details (wind,
 humidity, pressure, visibility, cloud cover, today's high/low, sunrise, sunset,
 last update time) plus a
 5-day forecast. It loops on its own, refreshing the data every hour
@@ -37,7 +37,7 @@ config file (empty `api_key`, `location=ip`) are created automatically.
 | `forecast-date-format` | `%a %d/%m` | Format of the forecast day header (strftime) |
 | `forecast-days`  | `3`       | Number of days shown in the tooltip forecast table (`0` hides it, 1–5) |
 | `rain-chance`    | `auto`    | `auto` (default) or `always`; show rain chance in all forecast cells |
-| `format`       | (empty)   | Custom one-line format using wttr.in-style placeholders (e.g. `%c %t`); empty = default temp/feels-like display |
+| `format`       | (empty)   | Custom one-line format using wttr.in-style placeholders (e.g. `%c %t`); empty = default temperature display |
 | `tooltip-order`  | all (in order) | Comma-separated list of tooltip fields in display order (e.g. `wind,humidity,pressure,precipitation`); unlisted fields are hidden; empty hides all measurement lines |
 
 The config file defaults to `~/.config/owmbar/config`; set `XDG_CONFIG_HOME`
@@ -90,7 +90,7 @@ See `owmbar(1)` for the full option reference and defaults.
 ### `--format` / `format` (custom one-line format)
 
 Uses wttr.in-style placeholders; unknown placeholders are kept as-is and
-missing data renders empty. Empty value = default temperature/feels-like display.
+missing data renders empty. Empty value = default temperature display.
 
 | Placeholder | Meaning |
 |-------------|---------|
@@ -114,7 +114,7 @@ directive may be used. Default: `%a %d/%m`.
 
 One line of JSON per refresh (use `"return-type": "json"` in waybar):
 
-    {"text":"-1°C/-3°C","alt":"snow","feels_like":"-3°C","wind":"2.1 m/s","class":"weather-snow","tooltip":"..."}
+    {"text":"-1°C","alt":"snow","feels_like":"-3°C","wind":"2.1 m/s","class":"weather-snow","tooltip":"..."}
 
 ## CSS classes
 

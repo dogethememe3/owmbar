@@ -849,10 +849,10 @@ static void test_render_text(void)
     char text[128];
     char expected[32];
 
-    /* No custom format: "t/f". */
+    /* No custom format: "t". */
     cfg.format[0] = 0;
     render_text(&cfg, 1, &w, text, sizeof text);
-    snprintf(expected, sizeof expected, "%d%s/%d%s", w.t, w.unit, w.f, w.unit);
+    snprintf(expected, sizeof expected, "%d%s", w.t, w.unit);
     CHECK(strcmp(text, expected) == 0);
 
     /* Placeholders. */

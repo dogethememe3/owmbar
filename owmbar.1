@@ -28,7 +28,7 @@ fetches the current weather from the
 endpoint (and the 5-day forecast endpoint) over TLS, and prints one line of
 JSON per refresh, suitable for waybar custom-script modules:
 .RS
-{"text":"-1°C/-3°C","alt":"snow","feels_like":"-3°C","wind":"2.1 m/s","class":"weather-snow","tooltip":"..."}
+{"text":"-1°C","alt":"snow","feels_like":"-3°C","wind":"2.1 m/s","class":"weather-snow","tooltip":"..."}
 .RE
 .PP
 The bar text contains the temperature only; the weather icon is rendered as a separate element ({icon}, resolved from format-icons via the alt value); the tooltip
@@ -117,11 +117,11 @@ placeholders: \fB%c\fB (icon), \fB%C\fB (condition text), \fB%t\fB (temperature)
 \fB%f\fB (feels-like temperature), \fB%h\fB (humidity), \fB%w\fB (wind),
 \fB%P\fB (pressure), \fB%l\fB (location), \fB%S\fB/\fB%s\fB (sunrise/sunset).
 Unknown placeholders are kept as-is, missing data renders empty.
-Default: temperature/feels-like display (no format).
+Default: temperature display (no format).
 .TP
 .B \-\-plain
 Print plain text instead of JSON. The text is rendered from the custom
-format if set, otherwise the standard temperature/feels-like display.
+format if set, otherwise the standard temperature display.
 .TP
 .B \-\-no-forecast
 Do not show the forecast table.
@@ -228,7 +228,7 @@ or only when non-zero.
 .TP
 .B format
 Custom one-line format using wttr.in-style placeholders (e.g. \fB%c %t\fB).
-Empty (default) renders the standard temperature/feels-like display.
+Empty (default) renders the standard temperature display.
 .TP
 .B tooltip-order
 Comma-separated list of tooltip fields in display order (e.g. \fBwind,humidity,pressure\fB).
