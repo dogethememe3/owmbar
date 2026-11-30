@@ -65,7 +65,7 @@ to refetch immediately and then exits); with `--once` the flag has no effect.
 Intended use is as a Waybar custom module:
 
     "custom/weather": {
-        "format": "{} {icon}",
+        "format": "{text} {icon}",
         "tooltip": true,
         "restart-interval": 60,
         "exec": "owmbar --units celsius --time-format 24 --interval 3600",
