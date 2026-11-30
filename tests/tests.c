@@ -371,7 +371,7 @@ static void test_tooltip_precipitation(void)
     }
     snprintf(days[1].date, sizeof days[1].date, "%s", tomorrow);
 
-    memcpy(cached_days, days, sizeof cached_days);
+    memcpy(cached_days, days, sizeof days);
     cached_ndays = 2;
     cached_at = time(NULL);
     cached_fahrenheit = 0;
@@ -395,14 +395,14 @@ static void test_tooltip_precipitation(void)
     /* No precipitation today -> line hidden. */
     for (int b = 0; b < 8; b++)
         days[0].blocks[b].pod = 0;
-    memcpy(cached_days, days, sizeof cached_days);
+    memcpy(cached_days, days, sizeof days);
     build_tooltip(&cfg, 0, 1, "52.5", "13.4", &w, tip, sizeof tip);
     CHECK(strstr(tip, "Precipitation:") == NULL);
 
     /* Unlisted fields are hidden even when data is present. */
     for (int b = 0; b < 8; b++)
         days[0].blocks[b].pod = 0.5;
-    memcpy(cached_days, days, sizeof cached_days);
+    memcpy(cached_days, days, sizeof days);
     cfg.tooltip_nfields = 1;
     cfg.tooltip_order[0] = TOOLTIP_WIND;
     build_tooltip(&cfg, 0, 1, "52.5", "13.4", &w, tip, sizeof tip);
@@ -472,8 +472,13 @@ static void test_bad_values(void)
         fprintf(stderr, "FAIL: cannot create %s\n", errpath);
         return;
     }
-    int old_err = dup2(errfd, 2);
-    if (old_err < 0) {
+    int saved_err = dup(2);
+    if (saved_err < 0) {
+        close(errfd);
+        return;
+    }
+    if (dup2(errfd, 2) < 0) {
+        close(saved_err);
         close(errfd);
         return;
     }
@@ -488,8 +493,9 @@ static void test_bad_values(void)
     struct config cfg2 = {0};
     CHECK(load_config(path, &cfg2) == 0);
 
-    close(old_err);
     close(errfd);
+    dup2(saved_err, 2); /* restore stderr */
+    close(saved_err);
 
     /* Each bad value warned exactly once across the two loads. */
     FILE *ef = fopen(errpath, "r");
@@ -563,8 +569,13 @@ static void test_warn_once_overflow(void)
         fprintf(stderr, "FAIL: cannot create %s\n", errpath);
         return;
     }
-    int old_err = dup2(errfd, 2);
-    if (old_err < 0) {
+    int saved_err = dup(2);
+    if (saved_err < 0) {
+        close(errfd);
+        return;
+    }
+    if (dup2(errfd, 2) < 0) {
+        close(saved_err);
         close(errfd);
         return;
     }
@@ -574,8 +585,9 @@ static void test_warn_once_overflow(void)
     struct config cfg2 = {0};
     CHECK(load_config(path, &cfg2) == 0);
 
-    close(old_err);
     close(errfd);
+    dup2(saved_err, 2); /* restore stderr */
+    close(saved_err);
 
     /* Each unknown key warned at most once across the two loads, even though
      * more than 8 keys overflow the warn-once table. */
@@ -607,7 +619,7 @@ static void test_iso_country_name(void)
     /* Unknown code falls back to the raw code. */
     CHECK(strcmp(iso_country_name("XX"), "XX") == 0);
     /* Empty or NULL input is returned unchanged. */
-    CHECK(iso_country_name("") == "");
+    CHECK(strcmp(iso_country_name(""), "") == 0);
     CHECK(iso_country_name(NULL) == NULL);
 }
 
@@ -635,8 +647,8 @@ static void test_tooltip_label(void)
     CHECK(strcmp(tooltip_label("de", TOOLTIP_PRECIP), "Niederschlag:") == 0);
     CHECK(strcmp(tooltip_label("pl", TOOLTIP_PRECIP), "Opad:") == 0);
     /* Out-of-range fields return an empty string. */
-    CHECK(tooltip_label("en", TOOLTIP_NFIELDS) == "");
-    CHECK(tooltip_label("en", -1) == "");
+    CHECK(strcmp(tooltip_label("en", TOOLTIP_NFIELDS), "") == 0);
+    CHECK(strcmp(tooltip_label("en", -1), "") == 0);
     CHECK(strcmp(tooltip_last_updated("de"), "Letzte Aktualisierung:") == 0);
     CHECK(strcmp(tooltip_last_updated("pl"), "Ostatnia aktualizacja:") == 0);
     CHECK(strcmp(tooltip_last_updated("fr"), "Dernière mise à jour:") == 0);
@@ -648,6 +660,384 @@ static void test_tooltip_label(void)
     CHECK(strcmp(tooltip_last_updated("it"), "Ultimo aggiornamento:") == 0);
     CHECK(strcmp(tooltip_last_updated("es"), "Última actualización:") == 0);
     CHECK(strcmp(tooltip_last_updated("nl"), "Laatste update:") == 0);
+}
+
+static void test_render_text(void)
+{
+    setenv("TZ", "UTC", 1);
+    tzset();
+
+    struct config cfg = {0};
+    struct weather w = {0};
+    w.unit = "°C";
+    w.wind_unit = "m/s";
+    snprintf(w.icon, sizeof w.icon, "%s", "01");
+    snprintf(w.desc, sizeof w.desc, "%s", "clear sky");
+    w.t = 18;
+    w.f = 16;
+    snprintf(w.feelbuf, sizeof w.feelbuf, "%s", "16°C");
+    w.ok_hum = 1;
+    w.humidity = 64;
+    w.ok_wind = 1;
+    w.wind = 3.2;
+    snprintf(w.windbuf, sizeof w.windbuf, "%s", "3.2 m/s");
+    snprintf(w.wb, sizeof w.wb, "%s", "3.2 m/s from NW");
+    w.ok_pres = 1;
+    w.pressure = 1013;
+    snprintf(w.name, sizeof w.name, "%s", "Berlin");
+    w.sunrise = 37235;
+    w.sunset = 37235 + 3600;
+
+    char text[128];
+    char expected[32];
+
+    /* No custom format: "t/f". */
+    cfg.format[0] = 0;
+    render_text(&cfg, 1, &w, text, sizeof text);
+    snprintf(expected, sizeof expected, "%d%s/%d%s", w.t, w.unit, w.f, w.unit);
+    CHECK(strcmp(text, expected) == 0);
+
+    /* Placeholders. */
+    strcpy(cfg.format, "%c");
+    render_text(&cfg, 1, &w, text, sizeof text);
+    CHECK(strcmp(text, owm_lookup(w.icon)->icon) == 0);
+
+    strcpy(cfg.format, "%C");
+    render_text(&cfg, 1, &w, text, sizeof text);
+    CHECK(strcmp(text, w.desc) == 0);
+
+    strcpy(cfg.format, "%t");
+    render_text(&cfg, 1, &w, text, sizeof text);
+    snprintf(expected, sizeof expected, "%d%s", w.t, w.unit);
+    CHECK(strcmp(text, expected) == 0);
+
+    strcpy(cfg.format, "%f");
+    render_text(&cfg, 1, &w, text, sizeof text);
+    CHECK(strcmp(text, w.feelbuf) == 0);
+
+    strcpy(cfg.format, "%h");
+    render_text(&cfg, 1, &w, text, sizeof text);
+    snprintf(expected, sizeof expected, "%d%%", (int)w.humidity);
+    CHECK(strcmp(text, expected) == 0);
+
+    strcpy(cfg.format, "%w");
+    render_text(&cfg, 1, &w, text, sizeof text);
+    CHECK(strcmp(text, w.wb) == 0);
+
+    strcpy(cfg.format, "%P");
+    render_text(&cfg, 1, &w, text, sizeof text);
+    snprintf(expected, sizeof expected, "%d hPa", (int)w.pressure);
+    CHECK(strcmp(text, expected) == 0);
+
+    strcpy(cfg.format, "%l");
+    render_text(&cfg, 1, &w, text, sizeof text);
+    CHECK(strcmp(text, w.name) == 0);
+
+    strcpy(cfg.format, "%S");
+    render_text(&cfg, 1, &w, text, sizeof text);
+    char sunbuf[16] = "";
+    fmt_unix((time_t)w.sunrise, 1, sunbuf, sizeof sunbuf);
+    CHECK(strcmp(text, sunbuf) == 0);
+
+    /* Missing values are skipped. */
+    struct weather w2 = w;
+    w2.ok_hum = 0;
+    strcpy(cfg.format, "%h");
+    render_text(&cfg, 1, &w2, text, sizeof text);
+    CHECK(text[0] == 0);
+
+    /* Unknown placeholder and a trailing '%' are printed literally. */
+    strcpy(cfg.format, "%z");
+    render_text(&cfg, 1, &w, text, sizeof text);
+    CHECK(strcmp(text, "%z") == 0);
+
+    strcpy(cfg.format, "100%");
+    render_text(&cfg, 1, &w, text, sizeof text);
+    CHECK(strcmp(text, "100%") == 0);
+
+    /* Truncation: a long format into a tiny buffer is clamped and
+     * NUL-terminated, never overrunning the buffer. */
+    strcpy(cfg.format, "%c %C %t %f %h %w %P %l %S %s");
+    render_text(&cfg, 1, &w, text, 10);
+    CHECK(text[sizeof text - 1] == 0);
+    CHECK(strlen(text) < sizeof text);
+}
+
+static void test_json_escape(void)
+{
+    const char *path = "/tmp/owmbar-test-stdout";
+    int outfd = open(path, O_WRONLY | O_CREAT | O_TRUNC, 0644);
+    if (outfd < 0) {
+        fprintf(stderr, "FAIL: cannot create %s\n", path);
+        return;
+    }
+    int saved_out = dup(1);
+    if (saved_out < 0) {
+        close(outfd);
+        return;
+    }
+    if (dup2(outfd, 1) < 0) {
+        close(saved_out);
+        close(outfd);
+        return;
+    }
+    char s01[4] = {'a', 0x01, 'b', 0};
+    char s7f[4] = {'a', 0x7f, 'b', 0};
+    print_json_escaped("hello");
+    print_json_escaped("a\"b");
+    print_json_escaped("a\\b");
+    print_json_escaped("a\nb");
+    print_json_escaped("a\tb");
+    print_json_escaped("a\rb");
+    print_json_escaped(s01);
+    print_json_escaped(s7f);
+    fflush(stdout);
+    close(outfd);
+    dup2(saved_out, 1); /* restore stdout */
+    close(saved_out);
+
+    char buf[512] = "";
+    FILE *f = fopen(path, "r");
+    if (f) {
+        size_t n = fread(buf, 1, sizeof buf - 1, f);
+        (void)n;
+        buf[sizeof buf - 1] = 0;
+        fclose(f);
+    }
+    remove(path);
+
+    const char *expected =
+        "hello"
+        "a\\\"b"
+        "a\\\\b"
+        "a\\nb"
+        "a\\tb"
+        "a\\rb"
+        "a\\u0001b"
+        "a\x7f" "b";
+    CHECK(strcmp(buf, expected) == 0);
+}
+
+static void test_build_query(void)
+{
+    char out[256];
+
+    CHECK(build_query("/data/2.5/weather", "52.5", "13.4", "key", 0, "", out, sizeof out) == 0);
+    CHECK(strcmp(out, "/data/2.5/weather?lat=52.5&lon=13.4&appid=key&units=metric") == 0);
+
+    CHECK(build_query("/data/2.5/weather", "52.5", "13.4", "key", 1, "", out, sizeof out) == 0);
+    CHECK(strcmp(out, "/data/2.5/weather?lat=52.5&lon=13.4&appid=key&units=imperial") == 0);
+
+    CHECK(build_query("/data/2.5/weather", "52.5", "13.4", "key", 0, "de", out, sizeof out) == 0);
+    CHECK(strcmp(out, "/data/2.5/weather?lat=52.5&lon=13.4&appid=key&units=metric&lang=de") == 0);
+
+    /* Buffer too small -> -1. */
+    char small[8];
+    CHECK(build_query("/data/2.5/weather", "52.5", "13.4", "key", 0, "", small, sizeof small) == -1);
+}
+
+static void test_resolve_lang(void)
+{
+    struct config cfg = {0};
+    char out[16];
+    const char *old_lc = getenv("LC_ALL");
+    const char *old_lang = getenv("LANG");
+
+    /* have_lang: use the config value. */
+    cfg.have_lang = 1;
+    strcpy(cfg.lang, "pl");
+    resolve_lang(&cfg, out, sizeof out);
+    CHECK(strcmp(out, "pl") == 0);
+
+    /* No have_lang: LC_ALL wins, truncated at '_' and lowercased. */
+    cfg.have_lang = 0;
+    setenv("LC_ALL", "de_DE.UTF-8", 1);
+    unsetenv("LANG");
+    resolve_lang(&cfg, out, sizeof out);
+    CHECK(strcmp(out, "de") == 0);
+
+    /* LANG fallback. */
+    unsetenv("LC_ALL");
+    setenv("LANG", "pl_PL", 1);
+    resolve_lang(&cfg, out, sizeof out);
+    CHECK(strcmp(out, "pl") == 0);
+
+    /* Neither set: empty (English). */
+    unsetenv("LC_ALL");
+    unsetenv("LANG");
+    resolve_lang(&cfg, out, sizeof out);
+    CHECK(out[0] == 0);
+
+    if (old_lc)
+        setenv("LC_ALL", old_lc, 1);
+    else
+        unsetenv("LC_ALL");
+    if (old_lang)
+        setenv("LANG", old_lang, 1);
+    else
+        unsetenv("LANG");
+}
+
+static void test_str_helpers(void)
+{
+    /* utf8_charlen counts characters, not bytes. */
+    CHECK(utf8_charlen("") == 0);
+    CHECK(utf8_charlen("hello") == 5);
+    CHECK(utf8_charlen("é") == 1); /* 2 bytes */
+    CHECK(utf8_charlen("aé") == 2);
+    char emoji[5] = {0xF0, 0x9F, 0x98, 0x80, 0}; /* U+1F600 */
+    CHECK(utf8_charlen(emoji) == 1);
+
+    /* append. */
+    char buf[16];
+    buf[0] = 0;
+    int pos = append(buf, sizeof buf, 0, "ab");
+    CHECK(pos == 2 && strcmp(buf, "ab") == 0);
+    pos = append(buf, sizeof buf, 2, "cd");
+    CHECK(pos == 4 && strcmp(buf, "abcd") == 0);
+    /* Truncation to the remaining space. */
+    char buf2[5];
+    pos = append(buf2, sizeof buf2, 0, "hello");
+    CHECK(pos == 4 && strcmp(buf2, "hell") == 0);
+    /* pos >= size: no write, returns pos. */
+    char buf3[3];
+    buf3[0] = 0;
+    pos = append(buf3, sizeof buf3, 3, "xy");
+    CHECK(pos == 3 && buf3[0] == 0);
+
+    /* pad_left: width is in characters, not bytes. */
+    char p[16];
+    pad_left(p, sizeof p, "ab", 5);
+    CHECK(strcmp(p, "ab   ") == 0);
+    pad_left(p, sizeof p, "é", 3); /* 1 char, 2 bytes -> "é  " */
+    CHECK(strcmp(p, "é  ") == 0);
+
+    /* hexval. */
+    CHECK(hexval('0') == 0);
+    CHECK(hexval('9') == 9);
+    CHECK(hexval('a') == 10);
+    CHECK(hexval('f') == 15);
+    CHECK(hexval('A') == 10);
+    CHECK(hexval('F') == 15);
+    CHECK(hexval('g') == -1);
+    CHECK(hexval('G') == -1);
+    CHECK(hexval(' ') == -1);
+}
+
+static void test_fmt_time_hour(void)
+{
+    setenv("TZ", "UTC", 1);
+    tzset();
+    const char *old_lc = setlocale(LC_TIME, NULL);
+    setlocale(LC_TIME, "C");
+
+    struct tm tm = {0};
+    char out[32];
+
+    /* fmt_time 24h. */
+    tm.tm_hour = 14;
+    tm.tm_min = 5;
+    fmt_time(&tm, 1, out, sizeof out);
+    CHECK(strcmp(out, "14:05") == 0);
+
+    /* fmt_time 12h: 14 -> 2 PM. */
+    fmt_time(&tm, 0, out, sizeof out);
+    CHECK(strcmp(out, "2:05 PM") == 0);
+
+    /* fmt_time 12h: midnight -> 12 AM, noon -> 12 PM. */
+    tm.tm_hour = 0;
+    fmt_time(&tm, 0, out, sizeof out);
+    CHECK(strcmp(out, "12:05 AM") == 0);
+    tm.tm_hour = 12;
+    fmt_time(&tm, 0, out, sizeof out);
+    CHECK(strcmp(out, "12:05 PM") == 0);
+
+    /* fmt_hour 24h. */
+    tm.tm_hour = 1;
+    fmt_hour(&tm, 1, out, sizeof out);
+    CHECK(strcmp(out, "01") == 0);
+
+    /* fmt_hour 12h: 13 -> 1 PM, midnight -> 12 AM. */
+    tm.tm_hour = 13;
+    fmt_hour(&tm, 0, out, sizeof out);
+    CHECK(strcmp(out, "1 PM") == 0);
+    tm.tm_hour = 0;
+    fmt_hour(&tm, 0, out, sizeof out);
+    CHECK(strcmp(out, "12 AM") == 0);
+
+    setlocale(LC_TIME, old_lc);
+}
+
+static void test_owm_lookup(void)
+{
+    /* Known codes. */
+    CHECK(strcmp(owm_lookup("01")->word, "sunny") == 0);
+    CHECK(strcmp(owm_lookup("02")->word, "partly_cloudy") == 0);
+    CHECK(strcmp(owm_lookup("09")->word, "raining") == 0);
+    CHECK(strcmp(owm_lookup("11")->word, "storm") == 0);
+    CHECK(strcmp(owm_lookup("13")->word, "snow") == 0);
+    CHECK(strcmp(owm_lookup("45")->word, "mist") == 0);
+
+    /* Non-numeric input falls back to the cloudy entry. */
+    CHECK(strcmp(owm_lookup("")->word, "cloudy") == 0);
+    CHECK(strcmp(owm_lookup("1")->word, "cloudy") == 0);
+    CHECK(strcmp(owm_lookup("ab")->word, "cloudy") == 0);
+    CHECK(strcmp(owm_lookup(NULL)->word, "cloudy") == 0);
+
+    /* Unknown numeric codes must also fall back, not return a NULL entry. */
+    CHECK(strcmp(owm_lookup("05")->word, "cloudy") == 0);
+    CHECK(strcmp(owm_lookup("98")->word, "cloudy") == 0);
+}
+
+static void test_parse_tooltip_order(void)
+{
+    int order[TOOLTIP_NFIELDS];
+    int nfields;
+
+    /* Simple list, order preserved. */
+    CHECK(parse_tooltip_order("wind,humidity", order, &nfields) == 0);
+    CHECK(nfields == 2 && order[0] == TOOLTIP_WIND && order[1] == TOOLTIP_HUMIDITY);
+
+    /* Unknown field -> error. */
+    CHECK(parse_tooltip_order("bogus", order, &nfields) == -1);
+
+    /* Duplicates are dropped. */
+    CHECK(parse_tooltip_order("wind,wind", order, &nfields) == 0);
+    CHECK(nfields == 1 && order[0] == TOOLTIP_WIND);
+
+    /* Empty string -> no fields, success. */
+    CHECK(parse_tooltip_order("", order, &nfields) == 0);
+    CHECK(nfields == 0);
+
+    /* Whitespace and stray commas are skipped. */
+    CHECK(parse_tooltip_order("  wind , , humidity  ", order, &nfields) == 0);
+    CHECK(nfields == 2 && order[0] == TOOLTIP_WIND && order[1] == TOOLTIP_HUMIDITY);
+
+    /* Order is preserved as listed. */
+    CHECK(parse_tooltip_order("sunset,wind", order, &nfields) == 0);
+    CHECK(nfields == 2 && order[0] == TOOLTIP_SUNSET && order[1] == TOOLTIP_WIND);
+}
+
+static void test_ensure_config(void)
+{
+    const char *path = "/tmp/owmbar-test-cfgdir/config";
+    remove(path);
+
+    /* First call creates the directory and the template file. */
+    CHECK(ensure_config(path) == 0);
+    FILE *f = fopen(path, "r");
+    CHECK(f != NULL);
+    if (f) {
+        char line[256];
+        CHECK(fgets(line, sizeof line, f) != NULL);
+        CHECK(strstr(line, "# owmbar configuration") != NULL);
+        fclose(f);
+    }
+    /* Second call: the file already exists -> 0, no failure. */
+    CHECK(ensure_config(path) == 0);
+
+    remove(path);
+    rmdir("/tmp/owmbar-test-cfgdir");
 }
 
 int main(void)
@@ -666,6 +1056,15 @@ int main(void)
     test_tooltip_label();
     test_sleep_seconds();
     test_dechunk();
+    test_render_text();
+    test_json_escape();
+    test_build_query();
+    test_resolve_lang();
+    test_str_helpers();
+    test_fmt_time_hour();
+    test_owm_lookup();
+    test_parse_tooltip_order();
+    test_ensure_config();
     test_bad_values();
     test_warn_once_overflow();
     printf("ran %d tests, %d failures\n", n_tests, n_failures);
