@@ -3,14 +3,13 @@
 Weather display for [Waybar](https://github.com/Alexays/Waybar), backed by
 [OpenWeatherMap](https://openweathermap.org/).
 
-owmbar shows the current weather in a Waybar custom-script module: icon and
+Owmbar shows the current weather in a Waybar custom-script module - 
 temperature in the bar, with a tooltip carrying the details (wind,
 humidity, pressure, visibility, cloud cover, today's high/low, sunrise, sunset,
 last update time) plus a
-5-day forecast. It loops on its own, refreshing the data every hour
-(configurable via `--interval`).
+5-day forecast. It loops on its own, refreshing the data every hour, configurable via `--interval`.
 
-The forecast covers up to 5 days (default: 3), each day listing 3-hour blocks with
+The forecast covers up to 5 days, each day listing 3-hour blocks with
 the temperature and icon; the first block is the first API grid point after local
 midnight.
 
@@ -21,9 +20,8 @@ midnight.
     owmbar [--units celsius|fahrenheit] [--time-format 24|12] [--lang CODE] [--rain-chance auto|always] [--no-forecast] [--refresh] [--no-tooltip] [--forecast-date-format FORMAT] [--format FORMAT] [--plain] [--interval SECONDS] [--timeout SECONDS] [--lat LAT] [--lon LON] [-c, --config PATH] [--once] [--no-errors] [-h, --help]
 
 The current weather is refetched every cycle, but the forecast table is cached
-for 3 hours (matching the API's grid update interval). To force a fresh
-forecast in a running instance, run `owmbar --refresh` (it signals the instance
-to refetch immediately and then exits); with `--once` the flag has no effect.
+for 3 hours, matching the API's grid update interval. To force a fresh
+forecast in a running instance, run `owmbar --refresh` to immediately refresh.
 
 Intended use is as a Waybar custom module:
 
@@ -50,9 +48,9 @@ See `owmbar(1)` for the full option reference and defaults.
 
 ## Configuration
 
-Read from `~/.config/owmbar/config` (KEY=VALUE lines). The file contains an
-API key — keep its mode 0600. On first run the directory and a template
-config file (empty `api_key`, `location=ip`) are created automatically.
+Read from `~/.config/owmbar/config`, created on first run. The file contains an
+API key. If `location=ip` is used, the resolved location is cached in `~/.cache/owmbar/last_location` 
+and used as a fallback when the IP lookup is unavailable.
 
 | Key          | Default   | Description |
 |--------------|-----------|-------------|
@@ -68,14 +66,9 @@ config file (empty `api_key`, `location=ip`) are created automatically.
 | `timeout`    | `15`      | Network timeout in seconds for DNS resolution, connect and read/write (max 86400) |
 | `forecast-date-format` | `%a %d/%m` | Format of the forecast day header (strftime) |
 | `forecast-days`  | `3`       | Number of days shown in the tooltip forecast table (`0` hides it, 1–5) |
-| `rain-chance`    | `auto`    | `auto` (default) or `always`; show rain chance in all forecast cells |
-| `format`       | (empty)   | Custom one-line format using wttr.in-style placeholders (e.g. `%c %t`); empty = default temperature display |
+| `rain-chance`    | `auto`    | `auto` (show if chance is above 0%) or `always`; show rain chance in all forecast cells |
+| `format`       | `%f`   | Custom one-line format using wttr.in-style placeholders (e.g. `%c %t`); empty = default temperature display |
 | `tooltip-order`  | all (in order) | Comma-separated list of tooltip fields in display order (e.g. `wind,humidity,pressure,precipitation`); unlisted fields are hidden; empty hides all measurement lines |
-
-The config file defaults to `~/.config/owmbar/config`; set `XDG_CONFIG_HOME`
-to use a different directory. With `location=ip`, the resolved location is
-cached in `~/.cache/owmbar/last_location` (the XDG cache directory, overridable
-via `XDG_CACHE_HOME`) and used as a fallback when the IP lookup is unavailable.
 
 Example:
 
