@@ -32,6 +32,8 @@ size_t utf8_charlen(const char *s)
 /* Left-align s in out, space-padded to width w (bounded by n bytes). */
 void pad_left(char *out, size_t n, const char *s, int w)
 {
+    if (n == 0)
+        return;
     size_t bytes = strlen(s);
     if (bytes > n - 1)
         bytes = n - 1;
