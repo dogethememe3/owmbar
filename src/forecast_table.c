@@ -58,7 +58,8 @@ int append_forecast_table(char *tip, size_t tip_sz, int tl,
     for (int d = 0; d < ndays; d++) {
     #pragma GCC diagnostic push
     #pragma GCC diagnostic ignored "-Wformat-nonliteral"
-        strftime(header[d], sizeof header[d], cfg->forecast_date_format, &days[d].tmt);
+        if (!strftime(header[d], sizeof header[d], cfg->forecast_date_format, &days[d].tmt))
+            header[d][0] = 0;
     #pragma GCC diagnostic pop
         colw[d] = (int)utf8_charlen(header[d]);
         int l;
