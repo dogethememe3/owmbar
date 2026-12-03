@@ -23,10 +23,12 @@ FISHCOMPLETIONDIR = $(DESTDIR)$(PREFIX)/share/fish/vendor_completions.d
 
 all: owmbar
 
-owmbar: src/main.c src/fetch.c src/icons.c src/country.c src/json.c src/net.c \
-        src/config.c src/location.c src/forecast.c src/time.c src/str.c \
-        src/tooltip.c src/forecast_table.c
-	$(CC) $(CFLAGS) $(HARDEN_CFLAGS) -o $@ $^ $(LDFLAGS) $(HARDEN_LDFLAGS) $(LDLIBS)
+OWMBAR_SRCS = src/main.c src/fetch.c src/icons.c src/country.c src/json.c \
+        src/net.c src/config.c src/location.c src/forecast.c src/time.c \
+        src/str.c src/tooltip.c src/forecast_table.c
+
+owmbar: $(OWMBAR_SRCS) $(wildcard src/*.h)
+	$(CC) $(CFLAGS) $(HARDEN_CFLAGS) -o $@ $(OWMBAR_SRCS) $(LDFLAGS) $(HARDEN_LDFLAGS) $(LDLIBS)
 
 check:
 	$(CC) $(CFLAGS) $(HARDEN_CFLAGS) -Wno-unused-function -Wno-unused-variable -o owmbar-test tests/tests.c $(LDFLAGS) $(HARDEN_LDFLAGS) $(LDLIBS) && ./owmbar-test
