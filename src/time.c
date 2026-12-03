@@ -33,10 +33,12 @@ void fmt_time(const struct tm *tm, int use24, char *out, size_t n)
 void fmt_unix(time_t ts, int use24, char *out, size_t n)
 {
     struct tm tm;
-    if (!localtime_r(&ts, &tm))
-        out[0] = 0;
-    else
-        fmt_time(&tm, use24, out, n);
+    if (!localtime_r(&ts, &tm)) {
+        if (n > 0)
+            out[0] = 0;
+        return;
+    }
+    fmt_time(&tm, use24, out, n);
 }
 
 /* Current local date and time as "dd/mm hh:mm" (24h) or "dd/mm h:mm AM/PM"
