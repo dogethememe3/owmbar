@@ -17,7 +17,7 @@ midnight.
 
 ## Usage
 
-    owmbar [--units celsius|fahrenheit] [--time-format 24|12] [--lang CODE] [--rain-chance auto|always] [--no-forecast] [--refresh] [--no-tooltip] [--forecast-date-format FORMAT] [--format FORMAT] [--plain] [--interval SECONDS] [--timeout SECONDS] [--lat LAT] [--lon LON] [-c, --config PATH] [--once] [--no-errors] [-h, --help]
+    owmbar [--units celsius|fahrenheit] [--time-format 24|12] [--lang CODE] [--rain-chance auto|always] [--no-forecast] [--refresh] [--no-tooltip] [--forecast-date-format FORMAT] [--format FORMAT] [--plain] [--interval SECONDS] [--timeout SECONDS] [--lat LAT] [--lon LON] [--tooltip-order LIST] [-c, --config PATH] [--once] [--no-errors] [-h, --help]
 
 The current weather is refetched every cycle, but the forecast table is cached
 for 3 hours, matching the API's grid update interval. To force a fresh
@@ -142,6 +142,7 @@ Build with make:
 
 ```
 make
+make check               # runs the test suite
 sudo make install        # installs to /usr/local/bin/owmbar, the man page, and shell completions
 ```
 
