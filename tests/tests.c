@@ -979,10 +979,10 @@ static void test_render_text(void)
     render_text(&cfg, 1, &w, text, sizeof text);
     CHECK(strcmp(text, "40%") == 0);
 
-    /* No forecast blocks -> empty. */
+    /* No forecast data -> N/A. */
     nearest_pop_have = 0;
     render_text(&cfg, 1, &w, text, sizeof text);
-    CHECK(text[0] == 0);
+    CHECK(strcmp(text, "N/A") == 0);
 
     /* Zero rain chance -> 0% (shown, not empty). */
     nearest_pop = 0.0;
