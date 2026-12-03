@@ -295,6 +295,7 @@ int ensure_config(const char *path)
         "# tooltip-order=wind,humidity,pressure,visibility,cloud-cover,high-low,sunrise,sunset\n";
     if (write(fd, tmpl, sizeof tmpl - 1) != (ssize_t)(sizeof tmpl - 1)) {
         close(fd);
+        unlink(path);
         return -1;
     }
     close(fd);
