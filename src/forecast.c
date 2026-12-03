@@ -68,6 +68,19 @@ int fmt_mm(double v, char *out, size_t n)
     return snprintf(out, n, "%d", round_double(v));
 }
 
+/* 1 if the day's blocks cover the whole day: the first block is at
+ * midnight and the last block reaches at least 21:00, i.e. all 8
+ * three-hour steps are present. Counting blocks alone is not robust
+ * across DST transitions (a 25-hour day has 9 blocks, a 23-hour day 7). */
+static int day_complete(const struct day_forecast *d)
+{
+    if (d->nblocks == 0)
+        return 0;
+    if (d->blocks[0].tmt.tm_hour != 0 || d->blocks[0].tmt.tm_min != 0)
+        return 0;
+    return d->blocks[d->nblocks - 1].tmt.tm_hour >= 21;
+}
+
 /*
  * Parse the forecast list (3-hour steps) into up to 5 complete days and
  * return the number of days filled. The list can span 6 distinct dates
@@ -185,22 +198,12 @@ static int parse_forecast_list(const struct json_value *root,
         all[d].ok_tmax = all[d].ok_tmin = 1;
     }
 
-    /* Skip a partial first day so every shown day starts from midnight. */
-    int start = 0;
-    if (ndays >= 2 && all[0].nblocks < all[1].nblocks)
-        start = 1;
-
     /* The API's fixed 120h window is not aligned to local day boundaries, so
-     * the last day is usually partial. Show only complete days (a full day's
-     * worth of 3-hour blocks). */
-    int full = 0;
-    for (int d = start; d < ndays; d++)
-        if (all[d].nblocks > full)
-            full = all[d].nblocks;
-
+     * the first and the last day are usually partial. Show only complete
+     * days. */
     int result = 0;
-    for (int d = start; d < ndays && result < 5; d++) {
-        if (all[d].nblocks == 0 || all[d].nblocks < full)
+    for (int d = 0; d < ndays && result < 5; d++) {
+        if (!day_complete(&all[d]))
             continue;
         days[result++] = all[d];
     }
