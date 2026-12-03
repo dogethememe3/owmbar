@@ -105,6 +105,7 @@ void sleep_seconds(double secs, volatile sig_atomic_t *wake)
 #ifndef OWMBAR_TEST
 /* Signal all running instances of this binary (SIGUSR1) so they refetch
  * immediately; returns 0 if at least one was signaled, -1 if none found. */
+#ifdef __linux__
 static int signal_running_owmbar(void)
 {
     char self_exe[PATH_MAX];
@@ -136,6 +137,12 @@ static int signal_running_owmbar(void)
     closedir(d);
     return signaled > 0 ? 0 : -1;
 }
+#else
+static int signal_running_owmbar(void)
+{
+    return -1; /* /proc is Linux-only; --refresh cannot work elsewhere */
+}
+#endif
 
 int main(int argc, char **argv)
 {
