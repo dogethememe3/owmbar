@@ -220,16 +220,20 @@ int main(int argc, char **argv)
         } else if (!strcmp(argv[i], "--forecast-date-format")) {
             if (i + 1 >= argc)
                 return need_arg("--forecast-date-format");
+            if (strlen(argv[i + 1]) >= sizeof forecast_date_format) {
+                fprintf(stderr, "owmbar: --forecast-date-format too long\n");
+                return 1;
+            }
             snprintf(forecast_date_format, sizeof forecast_date_format, "%s", argv[i + 1]);
             i++;
         } else if (!strcmp(argv[i], "--format")) {
             if (i + 1 >= argc)
                 return need_arg("--format");
-            snprintf(format, sizeof format, "%s", argv[i + 1]);
-            if (strlen(format) == sizeof format - 1) {
+            if (strlen(argv[i + 1]) >= sizeof format) {
                 fprintf(stderr, "owmbar: --format too long\n");
                 return 1;
             }
+            snprintf(format, sizeof format, "%s", argv[i + 1]);
             i++;
         } else if (!strcmp(argv[i], "--rain-chance")) {
             if (i + 1 >= argc)
@@ -271,6 +275,10 @@ int main(int argc, char **argv)
         } else if (!strcmp(argv[i], "--lat")) {
             if (i + 1 >= argc)
                 return need_arg("--lat");
+            if (strlen(argv[i + 1]) >= sizeof cli_lat) {
+                fprintf(stderr, "owmbar: --lat too long\n");
+                return 1;
+            }
             if (!is_number(argv[i + 1])) {
                 fprintf(stderr, "owmbar: --lat must be a number\n");
                 return 1;
@@ -280,6 +288,10 @@ int main(int argc, char **argv)
         } else if (!strcmp(argv[i], "--lon")) {
             if (i + 1 >= argc)
                 return need_arg("--lon");
+            if (strlen(argv[i + 1]) >= sizeof cli_lon) {
+                fprintf(stderr, "owmbar: --lon too long\n");
+                return 1;
+            }
             if (!is_number(argv[i + 1])) {
                 fprintf(stderr, "owmbar: --lon must be a number\n");
                 return 1;
