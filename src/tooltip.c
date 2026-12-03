@@ -158,20 +158,8 @@ void build_tooltip(const struct config *cfg, int fahrenheit, int use24,
         now_tm = (struct tm){0};
 
     /* Total precipitation today: sum of the hourly amounts from the forecast. */
-    double precip_today = 0;
     int have_precip_today = 0;
-    if (ndays > 0) {
-        char today[11];
-        strftime(today, sizeof today, "%Y-%m-%d", &now_tm);
-        for (int d = 0; d < ndays; d++) {
-            if (strcmp(days[d].date, today) == 0) {
-                for (int b = 0; b < days[d].nblocks; b++)
-                    precip_today += days[d].blocks[b].pod;
-                have_precip_today = 1;
-                break;
-            }
-        }
-    }
+    double precip_today = forecast_precip_today(days, ndays, &have_precip_today);
 
     for (int i = 0; i < cfg->tooltip_nfields; i++) {
         switch (cfg->tooltip_order[i]) {
@@ -328,6 +316,43 @@ void render_text(const struct config *cfg, int use24, const struct weather *w,
                 case 's':
                     FMT_APPEND("%s", setbuf);
                     break;
+                case 'v':
+                    if (w->ok_vis && w->visibility > 0)
+                        FMT_APPEND("%s km", w->vbuf);
+                    break;
+                case 'k':
+                    if (w->ok_clouds && w->clouds >= 0 && w->clouds <= 100)
+                        FMT_APPEND("%s%%", w->cbuf);
+                    break;
+                case 'm':
+                    if (w->ok_tmax && w->ok_tmin)
+                        FMT_APPEND("%s", w->tlbuf);
+                    break;
+                case 'p': {
+                    int have = 0;
+                    double precip_today =
+                        forecast_precip_today(cached_days, cached_ndays, &have);
+                    if (have && precip_today > 0) {
+                        char pbuf[16];
+                        if (precip_today < 1.0)
+                            snprintf(pbuf, sizeof pbuf, "%.1f", precip_today);
+                        else
+                            snprintf(pbuf, sizeof pbuf, "%d", round_double(precip_today));
+                        FMT_APPEND("%s mm", pbuf);
+                    }
+                    break;
+                }
+                case 'u': {
+                    struct tm now_tm = {0};
+                    time_t now_ts = time(NULL);
+                    char upddate[16] = "", tbuf[16] = "";
+                    if (localtime_r(&now_ts, &now_tm)) {
+                        strftime(upddate, sizeof upddate, "%d/%m", &now_tm);
+                        fmt_time(&now_tm, use24, tbuf, sizeof tbuf);
+                        FMT_APPEND("%s %s", upddate, tbuf);
+                    }
+                    break;
+                }
                 default:
                     FMT_APPEND("%%%c", p[1]);
                     break;

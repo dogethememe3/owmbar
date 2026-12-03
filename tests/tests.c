@@ -845,6 +845,15 @@ static void test_render_text(void)
     snprintf(w.name, sizeof w.name, "%s", "Berlin");
     w.sunrise = 37235;
     w.sunset = 37235 + 3600;
+    w.ok_vis = 1;
+    w.visibility = 9500;
+    snprintf(w.vbuf, sizeof w.vbuf, "%s", "9.5");
+    w.ok_clouds = 1;
+    w.clouds = 75;
+    snprintf(w.cbuf, sizeof w.cbuf, "%s", "75");
+    w.ok_tmax = 1;
+    w.ok_tmin = 1;
+    snprintf(w.tlbuf, sizeof w.tlbuf, "%s", "18°C / 14°C");
 
     char text[128];
     char expected[32];
@@ -897,10 +906,91 @@ static void test_render_text(void)
     fmt_unix((time_t)w.sunrise, 1, sunbuf, sizeof sunbuf);
     CHECK(strcmp(text, sunbuf) == 0);
 
+    strcpy(cfg.format, "%v");
+    render_text(&cfg, 1, &w, text, sizeof text);
+    CHECK(strcmp(text, "9.5 km") == 0);
+
+    strcpy(cfg.format, "%k");
+    render_text(&cfg, 1, &w, text, sizeof text);
+    CHECK(strcmp(text, "75%") == 0);
+
+    strcpy(cfg.format, "%m");
+    render_text(&cfg, 1, &w, text, sizeof text);
+    CHECK(strcmp(text, "18°C / 14°C") == 0);
+
+    strcpy(cfg.format, "%u");
+    render_text(&cfg, 1, &w, text, sizeof text);
+    {
+        struct tm now_tm = {0};
+        time_t now_ts = time(NULL);
+        char upddate[16], tbuf[16];
+        localtime_r(&now_ts, &now_tm);
+        strftime(upddate, sizeof upddate, "%d/%m", &now_tm);
+        fmt_time(&now_tm, 1, tbuf, sizeof tbuf);
+        snprintf(expected, sizeof expected, "%s %s", upddate, tbuf);
+        if (strcmp(text, expected) != 0) {
+            /* The minute may have rolled over between rendering and this check. */
+            now_tm.tm_min++;
+            if (now_tm.tm_min == 60) {
+                now_tm.tm_min = 0;
+                now_tm.tm_hour++;
+            }
+            fmt_time(&now_tm, 1, tbuf, sizeof tbuf);
+            snprintf(expected, sizeof expected, "%s %s", upddate, tbuf);
+        }
+        CHECK(strcmp(text, expected) == 0);
+    }
+
+    /* %p: today's total precipitation from the forecast cache. */
+    struct day_forecast pdays[1];
+    memset(pdays, 0, sizeof pdays);
+    struct tm ptm = {0};
+    time_t pnow_ts = time(NULL);
+    char ptoday[11];
+    localtime_r(&pnow_ts, &ptm);
+    strftime(ptoday, sizeof ptoday, "%Y-%m-%d", &ptm);
+    pdays[0].nblocks = 8;
+    for (int b = 0; b < 8; b++)
+        pdays[0].blocks[b].pod = 0.5; /* 4.0 mm total today */
+    snprintf(pdays[0].date, sizeof pdays[0].date, "%s", ptoday);
+    memcpy(cached_days, pdays, sizeof pdays);
+    cached_ndays = 1;
+
+    strcpy(cfg.format, "%p");
+    render_text(&cfg, 1, &w, text, sizeof text);
+    CHECK(strcmp(text, "4 mm") == 0);
+
+    /* No precipitation today -> empty. */
+    for (int b = 0; b < 8; b++)
+        pdays[0].blocks[b].pod = 0;
+    memcpy(cached_days, pdays, sizeof pdays);
+    render_text(&cfg, 1, &w, text, sizeof text);
+    CHECK(text[0] == 0);
+
+    /* Reset the cache so other tests see a clean state. */
+    cached_ndays = 0;
+    cached_at = 0;
+    cached_fahrenheit = -1;
+
     /* Missing values are skipped. */
     struct weather w2 = w;
     w2.ok_hum = 0;
     strcpy(cfg.format, "%h");
+    render_text(&cfg, 1, &w2, text, sizeof text);
+    CHECK(text[0] == 0);
+
+    w2.ok_vis = 0;
+    strcpy(cfg.format, "%v");
+    render_text(&cfg, 1, &w2, text, sizeof text);
+    CHECK(text[0] == 0);
+
+    w2.ok_clouds = 0;
+    strcpy(cfg.format, "%k");
+    render_text(&cfg, 1, &w2, text, sizeof text);
+    CHECK(text[0] == 0);
+
+    w2.ok_tmax = 0;
+    strcpy(cfg.format, "%m");
     render_text(&cfg, 1, &w2, text, sizeof text);
     CHECK(text[0] == 0);
 

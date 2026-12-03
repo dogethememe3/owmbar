@@ -32,5 +32,9 @@ extern char cached_lat[32], cached_lon[32];
 int forecast_cache_valid(const char *lat, const char *lon, int fahrenheit);
 int fetch_forecast(const char *host, const char *port, const char *path,
                    struct day_forecast *days, int timeout_s);
+/* Total precipitation today (mm) from a forecast; *have is set only if the
+ * forecast contains today. */
+double forecast_precip_today(const struct day_forecast *days, int ndays,
+                             int *have);
 
 #endif

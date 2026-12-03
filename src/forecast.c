@@ -27,6 +27,33 @@ int forecast_cache_valid(const char *lat, const char *lon, int fahrenheit)
            strcmp(cached_lat, lat) == 0 && strcmp(cached_lon, lon) == 0;
 }
 
+/* Total precipitation today (mm), summed from the forecast's 3-hour blocks.
+ * *have is set only if the forecast contains today. */
+double forecast_precip_today(const struct day_forecast *days, int ndays,
+                             int *have)
+{
+    *have = 0;
+    if (ndays <= 0)
+        return 0.0;
+    struct tm now_tm = {0};
+    time_t now_ts = time(NULL);
+    if (!localtime_r(&now_ts, &now_tm))
+        return 0.0;
+    char today[11];
+    if (!strftime(today, sizeof today, "%Y-%m-%d", &now_tm))
+        return 0.0;
+    double precip = 0.0;
+    for (int d = 0; d < ndays; d++) {
+        if (strcmp(days[d].date, today) == 0) {
+            for (int b = 0; b < days[d].nblocks; b++)
+                precip += days[d].blocks[b].pod;
+            *have = 1;
+            break;
+        }
+    }
+    return precip;
+}
+
 /*
  * Fetch the 5-day forecast (3-hour steps) and store every block for up to
  * 6 distinct dates (the API's fixed 120h window can span 6 local calendar

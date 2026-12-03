@@ -97,6 +97,11 @@ missing data renders empty. Empty value = default temperature display.
 | `%l`        | Location (city name) |
 | `%S`        | Sunrise time |
 | `%s`        | Sunset time |
+| `%v`        | Visibility in km (e.g. `9.5 km`) |
+| `%k`        | Cloud cover percentage (e.g. `75%`) |
+| `%m`        | Today's high/low temperature (e.g. `18°C / 14°C`) |
+| `%p`        | Today's total precipitation in mm (e.g. `4 mm`) |
+| `%u`        | Last update date and time (e.g. `14/11 14:35`) |
 
 ### `--forecast-date-format` / `forecast-date-format` (forecast day header)
 
