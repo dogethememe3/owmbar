@@ -96,9 +96,10 @@ void sleep_seconds(double secs, volatile sig_atomic_t *wake)
     ts.tv_sec = (time_t)secs;
     ts.tv_nsec = (long)((secs - ts.tv_sec) * 1000000000.0);
     while (nanosleep(&ts, &ts) == -1) {
-        if (errno != EINTR || !wake || !*wake)
-            continue;
-        break;
+        if (errno != EINTR)
+            break; /* invalid argument or other failure: don't spin forever */
+        if (wake && *wake)
+            break;
     }
 }
 #ifndef OWMBAR_TEST
