@@ -16,7 +16,7 @@ BINDIR  = $(DESTDIR)$(PREFIX)/bin
 MANDIR  = $(DESTDIR)$(PREFIX)/share/man
 MAN1DIR = $(MANDIR)/man1
 BASHCOMPLETIONDIR = $(DESTDIR)$(PREFIX)/share/bash-completion/completions
-ZSHCOMPLETIONDIR  = $(DESTDIR)$(PREFIX)/share/zsh-completions
+ZSHCOMPLETIONDIR  = $(DESTDIR)$(PREFIX)/share/zsh/site-functions
 FISHCOMPLETIONDIR = $(DESTDIR)$(PREFIX)/share/fish/vendor_completions.d
 
 .PHONY: all install uninstall clean check check-completions
@@ -39,7 +39,7 @@ install: owmbar owmbar.1
 	install -d $(BASHCOMPLETIONDIR)
 	install -m 644 completions/owmbar.bash $(BASHCOMPLETIONDIR)/owmbar.bash
 	install -d $(ZSHCOMPLETIONDIR)
-	install -m 644 completions/_owmbar.zsh $(ZSHCOMPLETIONDIR)/_owmbar.zsh
+	install -m 644 completions/_owmbar.zsh $(ZSHCOMPLETIONDIR)/_owmbar
 	install -d $(FISHCOMPLETIONDIR)
 	install -m 644 completions/owmbar.fish $(FISHCOMPLETIONDIR)/owmbar.fish
 
@@ -47,7 +47,7 @@ uninstall:
 	rm -f $(BINDIR)/owmbar
 	rm -f $(MAN1DIR)/owmbar.1
 	rm -f $(BASHCOMPLETIONDIR)/owmbar.bash
-	rm -f $(ZSHCOMPLETIONDIR)/_owmbar.zsh
+	rm -f $(ZSHCOMPLETIONDIR)/_owmbar
 	rm -f $(FISHCOMPLETIONDIR)/owmbar.fish
 
 check-completions:

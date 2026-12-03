@@ -1,5 +1,6 @@
+#compdef owmbar
 # Zsh completions for owmbar.
-# Install to: $(PREFIX)/share/zsh-completions/_owmbar
+# Install to: $(PREFIX)/share/zsh/site-functions/_owmbar
 # Zsh loads it automatically when the file is in $fpath (compdef directory).
 
 _owmbar() {

@@ -1,5 +1,5 @@
 # Fish completions for owmbar.
-# Install to: $(PREFIX)/share/fish/completions/owmbar.fish
+# Install to: $(PREFIX)/share/fish/vendor_completions.d/owmbar.fish
 
 # owmbar does not take files except for --config; disable file completion
 # globally and re-enable it only for --config.
