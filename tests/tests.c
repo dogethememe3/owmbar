@@ -157,6 +157,9 @@ static void test_location_providers(void)
     CHECK(location_provider_list_valid("ipinfo,bogus") == 0);
     CHECK(location_provider_list_valid("bogus") == 0);
     CHECK(location_provider_list_valid("") == 0);
+    /* No tokens (only separators) is not a valid list. */
+    CHECK(location_provider_list_valid(",") == 0);
+    CHECK(location_provider_list_valid(",ipinfo,") == 1);
 
     char lat[32], lon[32];
     struct json_value *v = NULL;

@@ -185,10 +185,13 @@ int location_provider_list_valid(const char *list)
     if (strlen(list) >= sizeof buf)
         return 0;
     snprintf(buf, sizeof buf, "%s", list);
-    for (char *tok = strtok(buf, ","); tok; tok = strtok(NULL, ","))
+    int have = 0;
+    for (char *tok = strtok(buf, ","); tok; tok = strtok(NULL, ",")) {
         if (!location_provider_valid(tok))
             return 0;
-    return 1;
+        have = 1;
+    }
+    return have;
 }
 
 /* Path of the location cache file in the XDG cache directory; 0 on success. */
