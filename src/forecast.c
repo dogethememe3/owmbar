@@ -17,6 +17,11 @@ int cached_ndays = 0;
 time_t cached_at = 0;
 int cached_fahrenheit = -1;
 char cached_lat[32] = "", cached_lon[32] = "";
+/* Rain chance (0-1) of the nearest forecast block, captured at fetch time.
+ * The nearest block may belong to a day the cache drops (partial first day),
+ * so it cannot be read from cached_days. */
+double nearest_pop = 0.0;
+int nearest_pop_have = 0;
 
 /* Whether the cached forecast may be reused: fresh enough (the API's grid
  * updates every 3 hours) and for the same location and units. */
@@ -67,7 +72,9 @@ double forecast_precip_today(const struct day_forecast *days, int ndays,
 int fetch_forecast(const char *host, const char *port, const char *path,
                     struct day_forecast *days, int timeout_s)
 {
+    /* Reset the nearest-block rain chance; it is set below only on success. */
     char *body;
+    nearest_pop_have = 0;
     if (fetch_json(host, port, path, &body, NULL, timeout_s) != 0)
         return 0;
 
@@ -144,6 +151,14 @@ int fetch_forecast(const char *host, const char *port, const char *path,
     }
     json_free(root);
     free(body);
+
+    /* Capture the nearest block's rain chance. The nearest block is the first
+     * block of the earliest day, which the cache may drop if it is a partial
+     * day, so it cannot be read from `days` later. */
+    if (ndays > 0 && all[0].nblocks > 0) {
+        nearest_pop = all[0].blocks[0].pop;
+        nearest_pop_have = 1;
+    }
 
     /* Daily high/low: max/min of the block temperatures for that day (the
      * API's temp_max/temp_min are per-block values, not daily). */

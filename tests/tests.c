@@ -972,6 +972,28 @@ static void test_render_text(void)
     cached_at = 0;
     cached_fahrenheit = -1;
 
+    /* %r: rain chance for the next 3 hours, from the nearest forecast block. */
+    nearest_pop = 0.4;
+    nearest_pop_have = 1;
+    strcpy(cfg.format, "%r");
+    render_text(&cfg, 1, &w, text, sizeof text);
+    CHECK(strcmp(text, "40%") == 0);
+
+    /* No forecast blocks -> empty. */
+    nearest_pop_have = 0;
+    render_text(&cfg, 1, &w, text, sizeof text);
+    CHECK(text[0] == 0);
+
+    /* Zero rain chance -> empty (auto mode). */
+    nearest_pop = 0.0;
+    nearest_pop_have = 1;
+    render_text(&cfg, 1, &w, text, sizeof text);
+    CHECK(text[0] == 0);
+
+    /* Reset so other tests see a clean state. */
+    nearest_pop = 0.0;
+    nearest_pop_have = 0;
+
     /* Missing values are skipped. */
     struct weather w2 = w;
     w2.ok_hum = 0;

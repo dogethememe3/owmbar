@@ -342,6 +342,10 @@ void render_text(const struct config *cfg, int use24, const struct weather *w,
                     }
                     break;
                 }
+                case 'r':
+                    if (nearest_pop_have && nearest_pop > 0)
+                        FMT_APPEND("%d%%", round_double(nearest_pop * 100.0));
+                    break;
                 case 'u': {
                     struct tm now_tm = {0};
                     time_t now_ts = time(NULL);

@@ -28,6 +28,9 @@ extern int cached_ndays;
 extern time_t cached_at;
 extern int cached_fahrenheit;
 extern char cached_lat[32], cached_lon[32];
+/* Rain chance (0-1) of the nearest forecast block, captured at fetch time. */
+extern double nearest_pop;
+extern int nearest_pop_have;
 
 int forecast_cache_valid(const char *lat, const char *lon, int fahrenheit);
 int fetch_forecast(const char *host, const char *port, const char *path,

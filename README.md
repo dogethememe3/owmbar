@@ -101,6 +101,7 @@ missing data renders empty. Empty value = default temperature display.
 | `%k`        | Cloud cover percentage (e.g. `75%`) |
 | `%m`        | Today's high/low temperature (e.g. `18°C / 14°C`) |
 | `%p`        | Today's total precipitation in mm (e.g. `4 mm`) |
+| `%r`        | Rain chance for the next 3 hours (e.g. `40%`) |
 | `%u`        | Last update date and time (e.g. `14/11 14:35`) |
 
 ### `--forecast-date-format` / `forecast-date-format` (forecast day header)
