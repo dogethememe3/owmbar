@@ -150,13 +150,6 @@ void build_tooltip(const struct config *cfg, int fahrenheit, int use24,
     if (cfg->forecast_days > 0 && ndays > cfg->forecast_days)
         ndays = cfg->forecast_days;
 
-    /* Current local time, used for both today's precipitation total and the
-     * "last updated" line. */
-    struct tm now_tm = {0};
-    time_t now_ts = time(NULL);
-    if (!localtime_r(&now_ts, &now_tm))
-        now_tm = (struct tm){0};
-
     /* Total precipitation today: sum of the hourly amounts from the forecast. */
     int have_precip_today = 0;
     double precip_today = forecast_precip_today(days, ndays, &have_precip_today);
@@ -233,10 +226,7 @@ void build_tooltip(const struct config *cfg, int fahrenheit, int use24,
             if (have_precip_today && precip_today > 0) {
                 tl = append(tip, tip_sz, tl, tooltip_label(lang, TOOLTIP_PRECIP));
                 tl = append(tip, tip_sz, tl, " ");
-                if (precip_today < 1.0)
-                    snprintf(tbuf, sizeof tbuf, "%.1f", precip_today);
-                else
-                    snprintf(tbuf, sizeof tbuf, "%d", round_double(precip_today));
+                fmt_mm(precip_today, tbuf, sizeof tbuf);
                 tl = append(tip, tip_sz, tl, tbuf);
                 tl = append(tip, tip_sz, tl, " mm\n");
             }
@@ -246,14 +236,12 @@ void build_tooltip(const struct config *cfg, int fahrenheit, int use24,
         }
     }
 
-    char upddate[16];
-    strftime(upddate, sizeof upddate, "%d/%m", &now_tm);
-    fmt_time(&now_tm, use24, tbuf, sizeof tbuf);
-    tl = append(tip, tip_sz, tl, tooltip_last_updated(lang));
-    tl = append(tip, tip_sz, tl, " ");
-    tl = append(tip, tip_sz, tl, upddate);
-    tl = append(tip, tip_sz, tl, " ");
-    tl = append(tip, tip_sz, tl, tbuf);
+    char nowbuf[32];
+    if (fmt_now(use24, nowbuf, sizeof nowbuf) >= 0) {
+        tl = append(tip, tip_sz, tl, tooltip_last_updated(lang));
+        tl = append(tip, tip_sz, tl, " ");
+        tl = append(tip, tip_sz, tl, nowbuf);
+    }
 
     if (ndays > 0)
         tl = append_forecast_table(tip, tip_sz, tl, days, ndays, use24, cfg, w);
@@ -334,10 +322,7 @@ void render_text(const struct config *cfg, int use24, const struct weather *w,
                         forecast_precip_today(cached_days, cached_ndays, &have);
                     if (have && precip_today > 0) {
                         char pbuf[16];
-                        if (precip_today < 1.0)
-                            snprintf(pbuf, sizeof pbuf, "%.1f", precip_today);
-                        else
-                            snprintf(pbuf, sizeof pbuf, "%d", round_double(precip_today));
+                        fmt_mm(precip_today, pbuf, sizeof pbuf);
                         FMT_APPEND("%s mm", pbuf);
                     }
                     break;
@@ -351,14 +336,9 @@ void render_text(const struct config *cfg, int use24, const struct weather *w,
                         FMT_APPEND("N/A");
                     break;
                 case 'u': {
-                    struct tm now_tm = {0};
-                    time_t now_ts = time(NULL);
-                    char upddate[16] = "", tbuf[16] = "";
-                    if (localtime_r(&now_ts, &now_tm)) {
-                        strftime(upddate, sizeof upddate, "%d/%m", &now_tm);
-                        fmt_time(&now_tm, use24, tbuf, sizeof tbuf);
-                        FMT_APPEND("%s %s", upddate, tbuf);
-                    }
+                    char nowbuf[32];
+                    if (fmt_now(use24, nowbuf, sizeof nowbuf) >= 0)
+                        FMT_APPEND("%s", nowbuf);
                     break;
                 }
                 default:

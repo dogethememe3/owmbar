@@ -39,6 +39,20 @@ void fmt_unix(time_t ts, int use24, char *out, size_t n)
         fmt_time(&tm, use24, out, n);
 }
 
+/* Current local date and time as "dd/mm hh:mm" (24h) or "dd/mm h:mm AM/PM"
+ * (12h). Returns the number of characters written, or -1 on failure. */
+int fmt_now(int use24, char *out, size_t n)
+{
+    struct tm now_tm;
+    time_t now_ts = time(NULL);
+    if (!localtime_r(&now_ts, &now_tm))
+        return -1;
+    char upddate[16], tbuf[32];
+    strftime(upddate, sizeof upddate, "%d/%m", &now_tm);
+    fmt_time(&now_tm, use24, tbuf, sizeof tbuf);
+    return snprintf(out, n, "%s %s", upddate, tbuf);
+}
+
 /* "01" (24h) or "1 AM" (12h) — hour only, for forecast row labels */
 void fmt_hour(const struct tm *tm, int use24, char *out, size_t n)
 {

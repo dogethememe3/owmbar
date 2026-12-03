@@ -355,6 +355,166 @@ static void test_fmt_unix(void)
     CHECK(strcmp(buf, "00:00") == 0);
     fmt_unix(37235, 0, buf, sizeof buf); /* 1970-01-01 10:20 UTC */
     CHECK(strcmp(buf, "10:20 AM") == 0);
+
+    /* fmt_now: "dd/mm hh:mm" (24h) or "dd/mm h:mm AM/PM" (12h). */
+    char nowbuf[32];
+    CHECK(fmt_now(1, nowbuf, sizeof nowbuf) == 11);
+    CHECK(nowbuf[2] == '/' && nowbuf[5] == ' ' && nowbuf[8] == ':');
+    CHECK(fmt_now(0, nowbuf, sizeof nowbuf) == 13);
+    /* The date part matches the current local date. */
+    struct tm now_tm = {0};
+    time_t now_ts = time(NULL);
+    localtime_r(&now_ts, &now_tm);
+    char nowdate[16];
+    strftime(nowdate, sizeof nowdate, "%d/%m", &now_tm);
+    CHECK(strncmp(nowbuf, nowdate, 5) == 0);
+}
+
+/* Append one forecast list entry to buf (inserting a comma as needed);
+ * returns the new length. */
+static size_t append_forecast_block(char *buf, size_t len, size_t cap,
+                                    time_t ts, int has_temp, double temp,
+                                    double pop, double pod)
+{
+    if (len > 0 && buf[len - 1] != '[')
+        len += snprintf(buf + len, cap - len, ",");
+    if (has_temp)
+        len += snprintf(buf + len, cap - len,
+                        "{\"dt\":%lld,\"main\":{\"temp\":%.1f},\"pop\":%.1f,\"pod\":%.1f}",
+                        (long long)ts, temp, pop, pod);
+    else
+        len += snprintf(buf + len, cap - len,
+                        "{\"dt\":%lld,\"main\":{},\"pop\":%.1f,\"pod\":%.1f}",
+                        (long long)ts, pop, pod);
+    return len;
+}
+
+/* Time of a block on 2026-12-03 + d days at the given hour (UTC). */
+static time_t forecast_block_ts(int d, int hour)
+{
+    struct tm t = {0};
+    t.tm_year = 2026 - 1900;
+    t.tm_mon = 11; /* December */
+    t.tm_mday = 3 + d;
+    t.tm_hour = hour;
+    return mktime(&t);
+}
+
+static void test_forecast_parse(void)
+{
+    setenv("TZ", "UTC", 1);
+    tzset();
+
+    struct json_value *root = NULL;
+    struct day_forecast days[5];
+
+    char buf[16384];
+    size_t len;
+
+    /* Four days: day 0 partial (4 blocks from 04:00), days 1-2 complete
+     * (8 blocks), day 3 partial (6 blocks). Only complete days are
+     * returned; the nearest rain chance comes from the partial day 0. */
+    const int nblocks[4] = {4, 8, 8, 6};
+    len = snprintf(buf, sizeof buf, "{\"list\":[");
+    for (int d = 0; d < 4; d++) {
+        for (int b = 0; b < nblocks[d]; b++)
+            len = append_forecast_block(buf, len, sizeof buf,
+                                        forecast_block_ts(d, 3 * b + (d == 0 ? 4 : 0)),
+                                        1, 10.0 + d + b,
+                                        (d == 0 && b == 0) ? 0.4 : 0.1, 0.0);
+    }
+    len += snprintf(buf + len, sizeof buf - len, "]}");
+    CHECK(json_parse(buf, strlen(buf), &root) == 0);
+    if (root) {
+        int ndays = parse_forecast_list(root, days, &nearest_pop, &nearest_pop_have);
+        CHECK(ndays == 2); /* only the complete days 1 and 2 */
+        CHECK(nearest_pop_have == 1);
+        CHECK(nearest_pop == 0.4);
+        CHECK(strcmp(days[0].date, "2026-12-04") == 0);
+        CHECK(days[0].nblocks == 8);
+        CHECK(days[0].ok_tmax && days[0].ok_tmin);
+        CHECK(days[0].tmax == 18.0 && days[0].tmin == 11.0);
+        CHECK(days[1].tmax == 19.0 && days[1].tmin == 12.0);
+        json_free(root);
+    }
+
+    /* A day whose blocks all lack main.temp keeps its own slot and is
+     * dropped from the result; the later day is returned intact. */
+    root = NULL;
+    nearest_pop = -1.0;
+    nearest_pop_have = 0;
+    len = snprintf(buf, sizeof buf, "{\"list\":[");
+    for (int b = 0; b < 2; b++)
+        len = append_forecast_block(buf, len, sizeof buf, forecast_block_ts(0, 3 * b),
+                                    0, 0.0, 0.1, 0.0);
+    for (int b = 0; b < 8; b++)
+        len = append_forecast_block(buf, len, sizeof buf, forecast_block_ts(1, 3 * b),
+                                    1, 15.0, 0.2, 0.0);
+    len += snprintf(buf + len, sizeof buf - len, "]}");
+    CHECK(json_parse(buf, strlen(buf), &root) == 0);
+    if (root) {
+        int ndays = parse_forecast_list(root, days, &nearest_pop, &nearest_pop_have);
+        CHECK(ndays == 1);
+        CHECK(strcmp(days[0].date, "2026-12-04") == 0);
+        CHECK(days[0].nblocks == 8);
+        CHECK(nearest_pop_have == 0); /* the nearest day has no valid blocks */
+        json_free(root);
+    }
+
+    /* Out-of-range or missing dt values are skipped. */
+    root = NULL;
+    nearest_pop = -1.0;
+    nearest_pop_have = 0;
+    len = snprintf(buf, sizeof buf, "{\"list\":[");
+    len = append_forecast_block(buf, len, sizeof buf, -1, 1, 10.0, 0.1, 0.0);
+    len = append_forecast_block(buf, len, sizeof buf, 5000000000, 1, 10.0, 0.1, 0.0);
+    len += snprintf(buf + len, sizeof buf - len, ",{\"main\":{\"temp\":10.0}}");
+    len += snprintf(buf + len, sizeof buf - len, "]}");
+    CHECK(json_parse(buf, strlen(buf), &root) == 0);
+    if (root) {
+        int ndays = parse_forecast_list(root, days, &nearest_pop, &nearest_pop_have);
+        CHECK(ndays == 0);
+        CHECK(nearest_pop_have == 0);
+        json_free(root);
+    }
+
+    /* Empty or missing list. */
+    root = NULL;
+    nearest_pop = -1.0;
+    nearest_pop_have = 0;
+    len = snprintf(buf, sizeof buf, "{\"list\":[]}");
+    CHECK(json_parse(buf, strlen(buf), &root) == 0);
+    if (root) {
+        int ndays = parse_forecast_list(root, days, &nearest_pop, &nearest_pop_have);
+        CHECK(ndays == 0);
+        CHECK(nearest_pop_have == 0);
+        json_free(root);
+    }
+    root = NULL;
+    len = snprintf(buf, sizeof buf, "{}");
+    CHECK(json_parse(buf, strlen(buf), &root) == 0);
+    if (root) {
+        int ndays = parse_forecast_list(root, days, &nearest_pop, &nearest_pop_have);
+        CHECK(ndays == 0);
+        json_free(root);
+    }
+
+    /* More than 5 complete days are capped at 5. */
+    root = NULL;
+    nearest_pop = -1.0;
+    nearest_pop_have = 0;
+    len = snprintf(buf, sizeof buf, "{\"list\":[");
+    for (int d = 0; d < 6; d++)
+        for (int b = 0; b < 8; b++)
+            len = append_forecast_block(buf, len, sizeof buf, forecast_block_ts(d, 3 * b),
+                                        1, 10.0 + d, 0.0, 0.0);
+    len += snprintf(buf + len, sizeof buf - len, "]}");
+    CHECK(json_parse(buf, strlen(buf), &root) == 0);
+    if (root) {
+        int ndays = parse_forecast_list(root, days, &nearest_pop, &nearest_pop_have);
+        CHECK(ndays == 5);
+        json_free(root);
+    }
 }
 
 static void test_forecast_cache(void)
@@ -1192,6 +1352,17 @@ static void test_str_helpers(void)
     CHECK(hexval('g') == -1);
     CHECK(hexval('G') == -1);
     CHECK(hexval(' ') == -1);
+
+    /* fmt_mm: one decimal if less than 1 mm, otherwise a whole number. */
+    char mm[16];
+    fmt_mm(0.5, mm, sizeof mm);
+    CHECK(strcmp(mm, "0.5") == 0);
+    fmt_mm(0.9, mm, sizeof mm);
+    CHECK(strcmp(mm, "0.9") == 0);
+    fmt_mm(1.0, mm, sizeof mm);
+    CHECK(strcmp(mm, "1") == 0);
+    fmt_mm(4.6, mm, sizeof mm);
+    CHECK(strcmp(mm, "5") == 0);
 }
 
 static void test_fmt_time_hour(void)
@@ -1321,6 +1492,7 @@ int main(void)
     test_pad_left();
     test_fmt_unix();
     test_forecast_cache();
+    test_forecast_parse();
     test_forecast_table();
     test_tooltip_precipitation();
     test_iso_country_name();

@@ -62,10 +62,9 @@ int append_forecast_table(char *tip, size_t tip_sz, int tl,
                 if (blk->pop > 0 || cfg->rain_chance_always)
                     snprintf(rain, sizeof rain, " %d%%", round_double(blk->pop * 100.0));
                 if (blk->pod > 0) {
-                    if (blk->pod < 1.0)
-                        snprintf(precip, sizeof precip, " %.1fmm", blk->pod);
-                    else
-                        snprintf(precip, sizeof precip, " %dmm", round_double(blk->pod));
+                    char mm[8];
+                    fmt_mm(blk->pod, mm, sizeof mm);
+                    snprintf(precip, sizeof precip, " %smm", mm);
                 }
                 snprintf(cell[d][b], sizeof cell[d][b], "%4d%s %s%s%s",
                          round_double(blk->temp), w->unit,

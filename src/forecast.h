@@ -39,5 +39,8 @@ int fetch_forecast(const char *host, const char *port, const char *path,
  * forecast contains today. */
 double forecast_precip_today(const struct day_forecast *days, int ndays,
                              int *have);
+/* Format a precipitation amount in mm: one decimal if less than 1 mm,
+ * otherwise a whole number. Returns the number of characters written. */
+int fmt_mm(double v, char *out, size_t n);
 
 #endif

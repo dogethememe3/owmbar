@@ -59,31 +59,31 @@ double forecast_precip_today(const struct day_forecast *days, int ndays,
     return precip;
 }
 
-/*
- * Fetch the 5-day forecast (3-hour steps) and store every block for up to
- * 6 distinct dates (the API's fixed 120h window can span 6 local calendar
- * days). The API's grid is aligned to 3-hour UTC boundaries, so the first
- * block of each local day is the one closest to midnight (01:00 in CET).
- * A partial first day (its early blocks are in the past and not returned by
- * the API) is skipped so that every shown day starts from midnight. Only
- * complete days are returned (the partial last day is dropped).
- * Returns the number of days filled (0-5).
- */
-int fetch_forecast(const char *host, const char *port, const char *path,
-                    struct day_forecast *days, int timeout_s)
+/* Format a precipitation amount in mm: one decimal if less than 1 mm,
+ * otherwise a whole number. Returns the number of characters written. */
+int fmt_mm(double v, char *out, size_t n)
 {
-    /* Reset the nearest-block rain chance; it is set below only on success. */
-    char *body;
-    nearest_pop_have = 0;
-    if (fetch_json(host, port, path, &body, NULL, timeout_s) != 0)
-        return 0;
+    if (v < 1.0)
+        return snprintf(out, n, "%.1f", v);
+    return snprintf(out, n, "%d", round_double(v));
+}
 
-    struct json_value *root = NULL;
-    if (json_parse(body, strlen(body), &root) != 0) {
-        free(body);
-        return 0;
-    }
-
+/*
+ * Parse the forecast list (3-hour steps) into up to 5 complete days and
+ * return the number of days filled. The list can span 6 distinct dates
+ * (the API's fixed 120h window can cover 6 local calendar days). Days are
+ * matched by their date, so a day whose blocks all lack a temperature
+ * keeps its own slot. A partial first day (its early blocks are in the
+ * past and not returned by the API) is skipped so that every shown day
+ * starts from midnight; the partial last day is dropped. The nearest
+ * block's rain chance (the first block of the earliest day, which the
+ * cache may drop as a partial day) is stored in *pop and flagged in
+ * *pop_have; it is set only if the forecast has at least one valid block.
+ */
+static int parse_forecast_list(const struct json_value *root,
+                                struct day_forecast *days,
+                                double *pop, int *pop_have)
+{
     struct day_forecast all[6];
     memset(all, 0, sizeof all);
 
@@ -111,14 +111,14 @@ int fetch_forecast(const char *host, const char *port, const char *path,
 
             int i = -1;
             for (int d = 0; d < 6; d++) {
-                if (all[d].nblocks > 0 && strcmp(all[d].date, date) == 0) {
+                if (all[d].date[0] && strcmp(all[d].date, date) == 0) {
                     i = d;
                     break;
                 }
             }
             if (i == -1 && ndays < 6) {
                 for (int d = 0; d < 6; d++)
-                    if (all[d].nblocks == 0) {
+                    if (!all[d].date[0]) {
                         i = d;
                         ndays++;
                         snprintf(all[i].date, sizeof all[i].date, "%s", date);
@@ -149,15 +149,13 @@ int fetch_forecast(const char *host, const char *port, const char *path,
             }
         }
     }
-    json_free(root);
-    free(body);
 
     /* Capture the nearest block's rain chance. The nearest block is the first
      * block of the earliest day, which the cache may drop if it is a partial
      * day, so it cannot be read from `days` later. */
-    if (ndays > 0 && all[0].nblocks > 0) {
-        nearest_pop = all[0].blocks[0].pop;
-        nearest_pop_have = 1;
+    if (all[0].nblocks > 0) {
+        *pop = all[0].blocks[0].pop;
+        *pop_have = 1;
     }
 
     /* Daily high/low: max/min of the block temperatures for that day (the
@@ -192,9 +190,34 @@ int fetch_forecast(const char *host, const char *port, const char *path,
 
     int result = 0;
     for (int d = start; d < ndays && result < 5; d++) {
-        if (all[d].nblocks < full)
+        if (all[d].nblocks == 0 || all[d].nblocks < full)
             continue;
         days[result++] = all[d];
     }
     return result;
+}
+
+/*
+ * Fetch the 5-day forecast (3-hour steps) and store every block for up to
+ * 6 distinct dates (the API's fixed 120h window can span 6 local calendar
+ * days). Returns the number of days filled (0-5).
+ */
+int fetch_forecast(const char *host, const char *port, const char *path,
+                    struct day_forecast *days, int timeout_s)
+{
+    /* Reset the nearest-block rain chance; it is set below only on success. */
+    char *body;
+    nearest_pop_have = 0;
+    if (fetch_json(host, port, path, &body, NULL, timeout_s) != 0)
+        return 0;
+
+    struct json_value *root = NULL;
+    if (json_parse(body, strlen(body), &root) != 0) {
+        free(body);
+        return 0;
+    }
+    int ndays = parse_forecast_list(root, days, &nearest_pop, &nearest_pop_have);
+    json_free(root);
+    free(body);
+    return ndays;
 }
