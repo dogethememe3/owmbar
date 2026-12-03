@@ -139,10 +139,7 @@ void do_fetch(const struct config *cfg, int fahrenheit, int use24)
     struct json_value *root = NULL;
     if (json_parse(body, strlen(body), &root) != 0 ||
         json_obj_num(root, "cod", &cod) != 0 || cod != 200) {
-        emit_error(cfg->plain, "bad response from OpenWeatherMap API");
-        json_free(root);
-        free(body);
-        return;
+        goto bad_response;
     }
 
     /* The current API nests measurements: temperature/humidity/pressure under
@@ -153,10 +150,7 @@ void do_fetch(const struct config *cfg, int fahrenheit, int use24)
 
     if (json_obj_num(main, "temp", &w.temp) != 0 ||
         json_obj_num(main, "feels_like", &w.feels) != 0) {
-        emit_error(cfg->plain, "bad response from OpenWeatherMap API");
-        json_free(root);
-        free(body);
-        return;
+        goto bad_response;
     }
     w.ok_hum = json_obj_num(main, "humidity", &w.humidity) == 0;
     w.ok_wind = json_obj_num(wind_obj, "speed", &w.wind) == 0;
@@ -231,7 +225,7 @@ void do_fetch(const struct config *cfg, int fahrenheit, int use24)
         snprintf(w.tlbuf, sizeof w.tlbuf, "%d%s / %d%s",
                  round_double(w.tmax), unit, round_double(w.tmin), unit);
 
-    static char tip[8192];
+    char tip[8192];
     build_tooltip(cfg, fahrenheit, use24, lat, lon, &w, tip, sizeof tip);
 
     /* Render custom one-line format (wttr.in-style placeholders). */
@@ -262,4 +256,11 @@ void do_fetch(const struct config *cfg, int fahrenheit, int use24)
     fputs("}\n", stdout);
     fflush(stdout);
     free(body);
+    return;
+
+bad_response:
+    emit_error(cfg->plain, "bad response from OpenWeatherMap API");
+    json_free(root);
+    free(body);
+    return;
 }
