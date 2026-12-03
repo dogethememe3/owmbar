@@ -343,7 +343,9 @@ void render_text(const struct config *cfg, int use24, const struct weather *w,
                     break;
                 }
                 case 'r':
-                    if (nearest_pop_have && nearest_pop > 0)
+                    /* Show the chance whenever forecast data is present, so a
+                     * dry forecast renders 0% rather than nothing. */
+                    if (nearest_pop_have)
                         FMT_APPEND("%d%%", round_double(nearest_pop * 100.0));
                     break;
                 case 'u': {

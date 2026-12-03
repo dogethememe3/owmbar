@@ -984,11 +984,11 @@ static void test_render_text(void)
     render_text(&cfg, 1, &w, text, sizeof text);
     CHECK(text[0] == 0);
 
-    /* Zero rain chance -> empty (auto mode). */
+    /* Zero rain chance -> 0% (shown, not empty). */
     nearest_pop = 0.0;
     nearest_pop_have = 1;
     render_text(&cfg, 1, &w, text, sizeof text);
-    CHECK(text[0] == 0);
+    CHECK(strcmp(text, "0%") == 0);
 
     /* Reset so other tests see a clean state. */
     nearest_pop = 0.0;
