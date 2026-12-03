@@ -8,7 +8,7 @@ struct forecast_block {
     struct tm tmt;
     double temp;
     double pop; /* probability of precipitation (0-1) */
-    double pod; /* precipitation amount (mm) */
+    double precip; /* precipitation amount (mm) */
     char icon[16];
 };
 

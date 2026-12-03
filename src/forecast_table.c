@@ -61,9 +61,9 @@ int append_forecast_table(char *tip, size_t tip_sz, int tl,
                 char rain[8] = "", precip[16] = "";
                 if (blk->pop > 0 || cfg->rain_chance_always)
                     snprintf(rain, sizeof rain, " %d%%", round_double(blk->pop * 100.0));
-                if (blk->pod > 0) {
+                if (blk->precip > 0) {
                     char mm[8];
-                    fmt_mm(blk->pod, mm, sizeof mm);
+                    fmt_mm(blk->precip, mm, sizeof mm);
                     snprintf(precip, sizeof precip, " %smm", mm);
                 }
                 snprintf(cell[d][b], sizeof cell[d][b], "%4d%s %s%s%s",

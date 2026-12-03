@@ -371,21 +371,28 @@ static void test_fmt_unix(void)
 }
 
 /* Append one forecast list entry to buf (inserting a comma as needed);
- * returns the new length. */
+ * returns the new length. rain/snow are 3-hour precipitation amounts (mm),
+ * rendered as "rain":{"3h":...} / "snow":{"3h":...} when non-zero (the
+ * API omits them when dry). */
 static size_t append_forecast_block(char *buf, size_t len, size_t cap,
                                     time_t ts, int has_temp, double temp,
-                                    double pop, double pod)
+                                    double pop, double rain, double snow)
 {
     if (len > 0 && buf[len - 1] != '[')
         len += snprintf(buf + len, cap - len, ",");
     if (has_temp)
         len += snprintf(buf + len, cap - len,
-                        "{\"dt\":%lld,\"main\":{\"temp\":%.1f},\"pop\":%.1f,\"pod\":%.1f}",
-                        (long long)ts, temp, pop, pod);
+                        "{\"dt\":%lld,\"main\":{\"temp\":%.1f},\"pop\":%.1f",
+                        (long long)ts, temp, pop);
     else
         len += snprintf(buf + len, cap - len,
-                        "{\"dt\":%lld,\"main\":{},\"pop\":%.1f,\"pod\":%.1f}",
-                        (long long)ts, pop, pod);
+                        "{\"dt\":%lld,\"main\":{},\"pop\":%.1f",
+                        (long long)ts, pop);
+    if (rain > 0)
+        len += snprintf(buf + len, cap - len, ",\"rain\":{\"3h\":%.1f}", rain);
+    if (snow > 0)
+        len += snprintf(buf + len, cap - len, ",\"snow\":{\"3h\":%.1f}", snow);
+    len += snprintf(buf + len, cap - len, "}");
     return len;
 }
 
@@ -421,7 +428,9 @@ static void test_forecast_parse(void)
             len = append_forecast_block(buf, len, sizeof buf,
                                         forecast_block_ts(d, 3 * b + (d == 0 ? 4 : 0)),
                                         1, 10.0 + d + b,
-                                        (d == 0 && b == 0) ? 0.4 : 0.1, 0.0);
+                                        (d == 0 && b == 0) ? 0.4 : 0.1,
+                                        d == 1 && b == 0 ? 0.5 : 0.0,
+                                        d == 2 && b == 3 ? 1.5 : 0.0);
     }
     len += snprintf(buf + len, sizeof buf - len, "]}");
     CHECK(json_parse(buf, strlen(buf), &root) == 0);
@@ -435,6 +444,9 @@ static void test_forecast_parse(void)
         CHECK(days[0].ok_tmax && days[0].ok_tmin);
         CHECK(days[0].tmax == 18.0 && days[0].tmin == 11.0);
         CHECK(days[1].tmax == 19.0 && days[1].tmin == 12.0);
+        CHECK(days[0].blocks[0].precip == 0.5);
+        CHECK(days[1].blocks[3].precip == 1.5);
+        CHECK(days[0].blocks[1].precip == 0.0);
         json_free(root);
     }
 
@@ -446,10 +458,10 @@ static void test_forecast_parse(void)
     len = snprintf(buf, sizeof buf, "{\"list\":[");
     for (int b = 0; b < 2; b++)
         len = append_forecast_block(buf, len, sizeof buf, forecast_block_ts(0, 3 * b),
-                                    0, 0.0, 0.1, 0.0);
+                                    0, 0.0, 0.1, 0.0, 0.0);
     for (int b = 0; b < 8; b++)
         len = append_forecast_block(buf, len, sizeof buf, forecast_block_ts(1, 3 * b),
-                                    1, 15.0, 0.2, 0.0);
+                                    1, 15.0, 0.2, 0.0, 0.0);
     len += snprintf(buf + len, sizeof buf - len, "]}");
     CHECK(json_parse(buf, strlen(buf), &root) == 0);
     if (root) {
@@ -466,8 +478,8 @@ static void test_forecast_parse(void)
     nearest_pop = -1.0;
     nearest_pop_have = 0;
     len = snprintf(buf, sizeof buf, "{\"list\":[");
-    len = append_forecast_block(buf, len, sizeof buf, -1, 1, 10.0, 0.1, 0.0);
-    len = append_forecast_block(buf, len, sizeof buf, 5000000000, 1, 10.0, 0.1, 0.0);
+    len = append_forecast_block(buf, len, sizeof buf, -1, 1, 10.0, 0.1, 0.0, 0.0);
+    len = append_forecast_block(buf, len, sizeof buf, 5000000000, 1, 10.0, 0.1, 0.0, 0.0);
     len += snprintf(buf + len, sizeof buf - len, ",{\"main\":{\"temp\":10.0}}");
     len += snprintf(buf + len, sizeof buf - len, "]}");
     CHECK(json_parse(buf, strlen(buf), &root) == 0);
@@ -499,6 +511,30 @@ static void test_forecast_parse(void)
         json_free(root);
     }
 
+    /* Precipitation: rain.3h and snow.3h are summed per block; null means dry. */
+    root = NULL;
+    nearest_pop = -1.0;
+    nearest_pop_have = 0;
+    len = snprintf(buf, sizeof buf, "{\"list\":[");
+    for (int b = 0; b < 8; b++)
+        len = append_forecast_block(buf, len, sizeof buf, forecast_block_ts(0, 3 * b),
+                                    1, 15.0, 0.0,
+                                    b == 0 ? 0.5 : 0.0, b == 0 ? 0.2 : 0.0);
+    len += snprintf(buf + len, sizeof buf - len,
+                    ",{\"dt\":%lld,\"main\":{\"temp\":15.0},\"pop\":0.0,"
+                    "\"rain\":null,\"snow\":null}",
+                    (long long)forecast_block_ts(1, 0));
+    len += snprintf(buf + len, sizeof buf - len, "]}");
+    CHECK(json_parse(buf, strlen(buf), &root) == 0);
+    if (root) {
+        int ndays = parse_forecast_list(root, days, &nearest_pop, &nearest_pop_have);
+        CHECK(ndays == 1);
+        CHECK(days[0].nblocks == 8);
+        CHECK(days[0].blocks[0].precip == 0.7);  /* rain + snow summed */
+        CHECK(days[0].blocks[1].precip == 0.0);  /* null means dry */
+        json_free(root);
+    }
+
     /* More than 5 complete days are capped at 5. */
     root = NULL;
     nearest_pop = -1.0;
@@ -507,7 +543,7 @@ static void test_forecast_parse(void)
     for (int d = 0; d < 6; d++)
         for (int b = 0; b < 8; b++)
             len = append_forecast_block(buf, len, sizeof buf, forecast_block_ts(d, 3 * b),
-                                        1, 10.0 + d, 0.0, 0.0);
+                                        1, 10.0 + d, 0.0, 0.0, 0.0);
     len += snprintf(buf + len, sizeof buf - len, "]}");
     CHECK(json_parse(buf, strlen(buf), &root) == 0);
     if (root) {
@@ -567,7 +603,7 @@ static void test_forecast_table(void)
             struct forecast_block *blk = &days[d].blocks[b];
             blk->temp = d == 0 ? -9.0 : d == 1 ? -6.0 : -3.0;
             blk->pop = (d == 1 && b == 0) ? 0.3 : 0.0;
-            blk->pod = (d == 2 && b == 4) ? 0.5 : 0.0;
+            blk->precip = (d == 2 && b == 4) ? 0.5 : 0.0;
             snprintf(blk->icon, sizeof blk->icon, "%s", "01d");
             blk->tmt.tm_hour = 1 + 3 * b;
         }
@@ -648,13 +684,13 @@ static void test_tooltip_precipitation(void)
 
     days[0].nblocks = 8;
     for (int b = 0; b < 8; b++) {
-        days[0].blocks[b].pod = 0.5; /* 4.0 mm total today */
+        days[0].blocks[b].precip = 0.5; /* 4.0 mm total today */
         snprintf(days[0].blocks[b].icon, sizeof days[0].blocks[b].icon, "%s", "01");
     }
     snprintf(days[0].date, sizeof days[0].date, "%s", today);
     days[1].nblocks = 8;
     for (int b = 0; b < 8; b++) {
-        days[1].blocks[b].pod = 0.2;
+        days[1].blocks[b].precip = 0.2;
         snprintf(days[1].blocks[b].icon, sizeof days[1].blocks[b].icon, "%s", "01");
     }
     snprintf(days[1].date, sizeof days[1].date, "%s", tomorrow);
@@ -682,14 +718,14 @@ static void test_tooltip_precipitation(void)
 
     /* No precipitation today -> line hidden. */
     for (int b = 0; b < 8; b++)
-        days[0].blocks[b].pod = 0;
+        days[0].blocks[b].precip = 0;
     memcpy(cached_days, days, sizeof days);
     build_tooltip(&cfg, 0, 1, "52.5", "13.4", &w, tip, sizeof tip);
     CHECK(strstr(tip, "Precipitation:") == NULL);
 
     /* Unlisted fields are hidden even when data is present. */
     for (int b = 0; b < 8; b++)
-        days[0].blocks[b].pod = 0.5;
+        days[0].blocks[b].precip = 0.5;
     memcpy(cached_days, days, sizeof days);
     cfg.tooltip_nfields = 1;
     cfg.tooltip_order[0] = TOOLTIP_WIND;
@@ -1111,7 +1147,7 @@ static void test_render_text(void)
     strftime(ptoday, sizeof ptoday, "%Y-%m-%d", &ptm);
     pdays[0].nblocks = 8;
     for (int b = 0; b < 8; b++)
-        pdays[0].blocks[b].pod = 0.5; /* 4.0 mm total today */
+        pdays[0].blocks[b].precip = 0.5; /* 4.0 mm total today */
     snprintf(pdays[0].date, sizeof pdays[0].date, "%s", ptoday);
     memcpy(cached_days, pdays, sizeof pdays);
     cached_ndays = 1;
@@ -1122,7 +1158,7 @@ static void test_render_text(void)
 
     /* No precipitation today -> empty. */
     for (int b = 0; b < 8; b++)
-        pdays[0].blocks[b].pod = 0;
+        pdays[0].blocks[b].precip = 0;
     memcpy(cached_days, pdays, sizeof pdays);
     render_text(&cfg, 1, &w, text, sizeof text);
     CHECK(text[0] == 0);

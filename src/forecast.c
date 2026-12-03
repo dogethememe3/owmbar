@@ -51,7 +51,7 @@ double forecast_precip_today(const struct day_forecast *days, int ndays,
     for (int d = 0; d < ndays; d++) {
         if (strcmp(days[d].date, today) == 0) {
             for (int b = 0; b < days[d].nblocks; b++)
-                precip += days[d].blocks[b].pod;
+                precip += days[d].blocks[b].precip;
             *have = 1;
             break;
         }
@@ -142,8 +142,18 @@ static int parse_forecast_list(const struct json_value *root,
                 blk->temp = temp;
                 blk->pop = 0;
                 json_obj_num(el, "pop", &blk->pop);
-                blk->pod = 0;
-                json_obj_num(el, "pod", &blk->pod);
+                /* Precipitation amount (mm) for this 3-hour block: the API
+                 * reports it as rain.3h / snow.3h (null when dry). */
+                blk->precip = 0;
+                const struct json_value *rain = json_obj_get(el, "rain");
+                if (rain && rain->type == JSON_OBJECT)
+                    json_obj_num(rain, "3h", &blk->precip);
+                const struct json_value *snow = json_obj_get(el, "snow");
+                if (snow && snow->type == JSON_OBJECT) {
+                    double snow_mm;
+                    if (json_obj_num(snow, "3h", &snow_mm) == 0)
+                        blk->precip += snow_mm;
+                }
                 snprintf(blk->icon, sizeof blk->icon, "%s", icon ? icon : "");
                 all[i].nblocks++;
             }
