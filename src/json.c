@@ -260,6 +260,9 @@ static int json_parse_value(const char **p, const char *end, struct json_value *
     struct json_value *v = malloc(sizeof *v);
     if (!v)
         return -1;
+    /* Initialize type so json_free() can dispatch safely if parsing fails
+     * before any branch assigns it. */
+    v->type = JSON_NULL;
 
     int rc = -1;
     switch (c) {
