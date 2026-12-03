@@ -88,10 +88,11 @@ Temperature units. Default: \fBcelsius\fR (metric API).
 Default: \fB24\fR.
 .TP
 .B \-\-lang CODE
-Language code for the API descriptions and tooltip labels (e.g. \fBde\fB,
-\fBpl\fB). Overrides the \fBlang\fB key in the config file; defaults to the
-system locale (\fBLC_ALL\fB or \fBLANG\fB). Unsupported codes fall back to
-English.
+Language code for the API descriptions and tooltip labels (one of
+\fBde\fB, \fBpl\fB, \fBfr\fB, \fru\fB, \fBuk\fB, \fBcs\fB, \fBsk\fB, \fBhu\fB,
+\fBit\fB, \fBes\fB, \fBnl\fB). Overrides the \fBlang\fB key in the config file;
+defaults to the system locale (\fBLC_ALL\fB or \fBLANG\fB). Unsupported codes
+fall back to English.
 .TP
 .B \-\-interval SECONDS
 Refresh interval in seconds. Default: \fB3600\fR.
@@ -208,10 +209,11 @@ Longitude (required for \fBlocation=manual\fB).
 tooltip. The AM/PM marker follows the system locale in 12-hour mode.
 .TP
 .B lang
-Language code for the API descriptions and tooltip labels (e.g. \fBde\fB,
-\fBpl\fB). Defaults to the system locale (\fBLC_ALL\fB or \fBLANG\fB); unsupported
-codes fall back to English. The CSS class is derived from the icon code and does
-not change with the language.
+Language code for the API descriptions and tooltip labels (one of
+\fBde\fB, \fBpl\fB, \fBfr\fB, \fru\fB, \fBuk\fB, \fBcs\fB, \fBsk\fB, \fBhu\fB,
+\fBit\fB, \fBes\fB, \fBnl\fB). Defaults to the system locale (\fBLC_ALL\fB or
+\fBLANG\fB); unsupported codes fall back to English. The CSS class is derived
+from the icon code and does not change with the language.
 .TP
 .B interval
 Refresh interval in seconds. Default: \fB3600\fB. Must be positive and at most

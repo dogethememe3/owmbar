@@ -52,7 +52,7 @@ static void usage(void)
             "[--time-format 24|12] [--lang CODE] [--config PATH] [-h]\n"
             "  --units celsius|fahrenheit     temperature units (default: celsius)\n"
             "  --time-format 24|12            24-hour (default) or 12-hour time\n"
-            "  --lang CODE                    language for API descriptions and tooltip labels (de, pl); defaults to system locale\n"
+            "  --lang CODE                    language for API descriptions and tooltip labels (de, pl, fr, ru, uk, cs, sk, hu, it, es, nl); defaults to system locale\n"
             "  --interval SECONDS             refresh interval in seconds (default: 3600; cannot be used with --once)\n"
             "  --timeout SECONDS              network timeout in seconds (default: 15)\n"
             "  -c, --config PATH            config file (default: ~/.config/owmbar/config)\n"
