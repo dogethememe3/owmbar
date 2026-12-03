@@ -138,6 +138,21 @@ static void test_load_config(void)
     CHECK(cfg.location_ip == 0);
     CHECK(is_number(cfg.lat) && is_number(cfg.lon));
 
+    /* An over-long line is consumed in full; its tail must not be reparsed
+     * as a fresh key=value line. */
+    f = fopen(path, "w");
+    if (f) {
+        fputs("api_key=", f);
+        for (int i = 0; i < 520; i++)
+            fputc('a', f);
+        fputs("units=fahrenheit\n", f);
+        fclose(f);
+        struct config cfg2 = {0};
+        CHECK(load_config(path, &cfg2) == 0);
+        CHECK(cfg2.have_key == 0); /* the long key is truncated and rejected */
+        CHECK(cfg2.fahrenheit == 0); /* the line tail was not reparsed */
+    }
+
     remove(path);
 }
 

@@ -121,6 +121,14 @@ int load_config(const char *path, struct config *cfg)
              "%s", "%a %d/%m"); /* default: e.g. "Sat 29/11" */
     char line[512];
     while (fgets(line, sizeof line, f)) {
+        /* A line without a newline was truncated by fgets: consume the
+         * remainder so it is not reparsed as a fresh key=value line. */
+        if (!strchr(line, '\n')) {
+            int c;
+            while ((c = fgetc(f)) != EOF && c != '\n')
+                ;
+            continue;
+        }
         char *p = line;
         while (*p && isspace((unsigned char)*p))
             p++;
