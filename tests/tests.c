@@ -1255,12 +1255,12 @@ static void test_render_text(void)
     render_text(&cfg, 1, &w, text, sizeof text);
     CHECK(strcmp(text, "100%") == 0);
 
-    /* Truncation: a long format into a tiny buffer is clamped and
-     * NUL-terminated, never overrunning the buffer. */
+    /* Truncation: a long format into a tiny buffer is clamped to the last
+     * writable position and NUL-terminated, never overrunning the buffer. */
     strcpy(cfg.format, "%c %C %t %f %h %w %P %l %S %s");
     render_text(&cfg, 1, &w, text, 10);
-    CHECK(text[sizeof text - 1] == 0);
-    CHECK(strlen(text) < sizeof text);
+    CHECK(text[9] == 0);
+    CHECK(strlen(text) < 10);
 }
 
 static void test_json_escape(void)

@@ -259,7 +259,7 @@ void render_text(const struct config *cfg, int use24, const struct weather *w,
             fmt_unix((time_t)w->sunset, use24, setbuf, sizeof setbuf);
         int x = 0;
         /* Append to text at position x; on truncation clamp x to the last
-         * writable position and break out of the switch below. */
+         * writable position, which also ends the loop below. */
 #define FMT_APPEND(fmt, ...) do { \
             int n = snprintf(text + x, text_sz - x, fmt, ##__VA_ARGS__); \
             if (n < 0 || (size_t)n >= text_sz - (size_t)x) { \
@@ -350,8 +350,9 @@ void render_text(const struct config *cfg, int use24, const struct weather *w,
                 text[x++] = *p;
             }
         }
-#undef FMT_APPEND
-        text[x] = 0;
+        #undef FMT_APPEND
+        if (text_sz > 0)
+            text[x] = 0;
     } else {
         snprintf(text, text_sz, "%d%s", w->t, w->unit);
     }
