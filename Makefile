@@ -17,7 +17,7 @@ MANDIR  = $(DESTDIR)$(PREFIX)/share/man
 MAN1DIR = $(MANDIR)/man1
 BASHCOMPLETIONDIR = $(DESTDIR)$(PREFIX)/share/bash-completion/completions
 ZSHCOMPLETIONDIR  = $(DESTDIR)$(PREFIX)/share/zsh-completions
-FISHCOMPLETIONDIR = $(DESTDIR)$(PREFIX)/share/fish/completions
+FISHCOMPLETIONDIR = $(DESTDIR)$(PREFIX)/share/fish/vendor_completions.d
 
 .PHONY: all install uninstall clean check check-completions
 
