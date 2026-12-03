@@ -11,12 +11,19 @@
 #include "tooltip.h"
 
 /* Render the forecast table (one column per day, one row per 3-hour step,
- * plus a daily high/low row) into tip and return the new position. */
+ * plus a daily high/low row) into tip and return the new position. At most
+ * 5 days are rendered; a non-positive ndays is a no-op. */
 int append_forecast_table(char *tip, size_t tip_sz, int tl,
                            const struct day_forecast *days, int ndays,
                            int use24, const struct config *cfg,
                            const struct weather *w)
 {
+    /* The table renders at most 5 days and 8 three-hour rows; clamp the
+     * inputs so callers cannot index past the buffers. */
+    if (ndays > 5)
+        ndays = 5;
+    if (ndays <= 0)
+        return tl;
     /* Horizontal table: one column per day, one row per 3-hour step. */
     char header[5][64];
     char cell[5][8][64];
