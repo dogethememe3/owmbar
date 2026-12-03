@@ -275,13 +275,13 @@ int fetch_json(const char *host, const char *port, const char *path,
                  * it a second time. */
                 size_t blen = strlen(b + 4);
                 memmove(resp, b + 4, blen + 1);
-                *body = resp;
-                if (chunked && dechunk(*body, strlen(*body)) == (size_t)-1) {
+                if (chunked && dechunk(resp, strlen(resp)) == (size_t)-1) {
                     /* The server declared chunked encoding but the body is
-                     * not valid chunk framing. */
-                    free(*body);
+                     * not valid chunk framing. *body stays NULL. */
+                    free(resp);
                     return -1;
                 }
+                *body = resp;
                 return 0;
             }
         } else if (status) {
