@@ -55,9 +55,12 @@ static int parse_num_pair(const struct json_value *root, const char *lat_key,
         return -1;
     if (json_obj_num(root, lon_key, &lon_v) != 0)
         return -1;
-    if (snprintf(lat, lat_sz, "%g", lat_v) >= (int)lat_sz)
+    /* Reject out-of-range coordinates so the API never receives them. */
+    if (lat_v < -90.0 || lat_v > 90.0 || lon_v < -180.0 || lon_v > 180.0)
         return -1;
-    if (snprintf(lon, lon_sz, "%g", lon_v) >= (int)lon_sz)
+    if (snprintf(lat, lat_sz, "%.6f", lat_v) >= (int)lat_sz)
+        return -1;
+    if (snprintf(lon, lon_sz, "%.6f", lon_v) >= (int)lon_sz)
         return -1;
     return 0;
 }

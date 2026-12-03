@@ -191,6 +191,22 @@ static void test_location_providers(void)
         v = NULL;
     }
 
+    /* Out-of-range coordinates are rejected. */
+    CHECK(json_parse("{\"latitude\":91,\"longitude\":-74.0060}",
+                     strlen("{\"latitude\":91,\"longitude\":-74.0060}"), &v) == 0);
+    if (v) {
+        CHECK(parse_num_pair(v, "latitude", "longitude", lat, sizeof lat, lon, sizeof lon) != 0);
+        json_free(v);
+        v = NULL;
+    }
+    CHECK(json_parse("{\"latitude\":40.7128,\"longitude\":181}",
+                     strlen("{\"latitude\":40.7128,\"longitude\":181}"), &v) == 0);
+    if (v) {
+        CHECK(parse_num_pair(v, "latitude", "longitude", lat, sizeof lat, lon, sizeof lon) != 0);
+        json_free(v);
+        v = NULL;
+    }
+
     /* ip-info.com: falls back to numbers when loc is missing. */
     CHECK(json_parse("{\"latitude\":40.7128,\"longitude\":-74.0060}",
                      strlen("{\"latitude\":40.7128,\"longitude\":-74.0060}"), &v) == 0);
