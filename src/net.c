@@ -201,6 +201,11 @@ static void free_response(SSL *ssl, int fd, char *resp)
 int fetch_json(const char *host, const char *port, const char *path,
                char **body, int *status, int timeout_s)
 {
+    /* Reset the status so a failed attempt never leaks a stale code into
+     * the caller's retry logic. */
+    if (status)
+        *status = 0;
+
     SSL *ssl;
     int fd;
     if (tls_connect(host, port, &ssl, &fd, timeout_s) != 0)
