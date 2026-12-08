@@ -41,14 +41,23 @@ void fmt_unix(time_t ts, int use24, char *out, size_t n)
     fmt_time(&tm, use24, out, n);
 }
 
-/* Current local date and time as "dd/mm hh:mm" (24h) or "dd/mm h:mm AM/PM"
- * (12h). Returns the number of characters written, or -1 on failure. */
-int fmt_now(int use24, char *out, size_t n)
+/* Current local date and time. If fmt is non-empty it is used as a strftime
+ * format; otherwise the default "dd/mm hh:mm" (24h) or "dd/mm h:mm AM/PM"
+ * (12h) is used. Returns the number of characters written, or -1 on failure. */
+int fmt_now(int use24, const char *fmt, char *out, size_t n)
 {
     struct tm now_tm;
     time_t now_ts = time(NULL);
     if (!localtime_r(&now_ts, &now_tm))
         return -1;
+    if (fmt && fmt[0]) {
+        /* strftime returns -1 on failure, else the number of characters
+         * that would have been written (possibly more than n when truncated) */
+    #pragma GCC diagnostic push
+    #pragma GCC diagnostic ignored "-Wformat-nonliteral"
+        return (int)strftime(out, n, fmt, &now_tm);
+    #pragma GCC diagnostic pop
+    }
     char upddate[16], tbuf[32];
     strftime(upddate, sizeof upddate, "%d/%m", &now_tm);
     fmt_time(&now_tm, use24, tbuf, sizeof tbuf);

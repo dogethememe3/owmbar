@@ -17,7 +17,7 @@ midnight.
 
 ## Usage
 
-    owmbar [--units celsius|fahrenheit] [--time-format 24|12] [--lang CODE] [--rain-chance auto|always] [--no-forecast] [--refresh] [--no-tooltip] [--forecast-date-format FORMAT] [--format FORMAT] [--plain] [--interval SECONDS] [--timeout SECONDS] [--lat LAT] [--lon LON] [--tooltip-order LIST] [-c, --config PATH] [--once] [--no-errors] [-h, --help]
+    owmbar [--units celsius|fahrenheit] [--time-format 24|12] [--lang CODE] [--rain-chance auto|always] [--no-forecast] [--refresh] [--no-tooltip] [--forecast-date-format FORMAT] [--last-updated-format FORMAT] [--format FORMAT] [--plain] [--interval SECONDS] [--timeout SECONDS] [--lat LAT] [--lon LON] [--tooltip-order LIST] [-c, --config PATH] [--once] [--no-errors] [-h, --help]
 
 The current weather is refetched every cycle, but the forecast table is cached
 for 3 hours, matching the API's grid update interval. To force a fresh
@@ -65,6 +65,7 @@ and used as a fallback when the IP lookup is unavailable.
 | `interval`   | `3600`    | Refresh interval in seconds (max 86400) |
 | `timeout`    | `15`      | Network timeout in seconds for DNS resolution, connect and read/write (max 86400) |
 | `forecast-date-format` | `%a %d/%m` | Format of the forecast day header (strftime) |
+| `last-updated-format`  | —         | Format of the "last updated" timestamp (strftime); empty = default (`dd/mm hh:mm` in 24h mode, `dd/mm h:mm AM/PM` in 12h mode) |
 | `forecast-days`  | `3`       | Number of days shown in the tooltip forecast table (`0` hides it, 1–5) |
 | `rain-chance`    | `auto`    | `auto` (show if chance is above 0%) or `always`; show rain chance in all forecast cells |
 | `format`       | `%f`   | Custom one-line format using wttr.in-style placeholders (e.g. `%c %t`); empty = default temperature display |
@@ -108,6 +109,14 @@ missing data renders empty. Empty value = default temperature display.
 
 Any standard [strftime](https://man7.org/linux/man-pages/man3/strftime.3.html)
 directive may be used. Default: `%a %d/%m`.
+
+### `--last-updated-format` / `last-updated-format` (last updated timestamp)
+
+Any standard [strftime](https://man7.org/linux/man-pages/man3/strftime.3.html)
+directive may be used (also rendered by the `%u` format placeholder). Default
+is `dd/mm hh:mm` in 24h mode and `dd/mm h:mm AM/PM` in 12h mode; note that the
+12h default can't be reproduced with strftime since `%I` is zero-padded
+(`02:35 PM` instead of `2:35 PM`).
 
 ## CSS classes
 

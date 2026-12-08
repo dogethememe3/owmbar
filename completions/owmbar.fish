@@ -24,6 +24,7 @@ complete -c owmbar -l lang -x -d "Language for API descriptions and tooltip labe
 complete -c owmbar -l interval -x -d "Refresh interval in seconds"
 complete -c owmbar -l timeout -x -d "Network timeout in seconds"
 complete -c owmbar -l forecast-date-format -x -d "strftime format of the forecast day header"
+complete -c owmbar -l last-updated-format -x -d "strftime format of the last updated timestamp"
 complete -c owmbar -l format -x -d "Custom one-line format (wttr.in-style)"
 complete -c owmbar -l lat -x -d "Latitude"
 complete -c owmbar -l lon -x -d "Longitude"

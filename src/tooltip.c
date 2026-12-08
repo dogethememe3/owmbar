@@ -237,7 +237,7 @@ void build_tooltip(const struct config *cfg, int fahrenheit, int use24,
     }
 
     char nowbuf[32];
-    if (fmt_now(use24, nowbuf, sizeof nowbuf) >= 0) {
+    if (fmt_now(use24, cfg->last_updated_format, nowbuf, sizeof nowbuf) >= 0) {
         tl = append(tip, tip_sz, tl, tooltip_last_updated(lang));
         tl = append(tip, tip_sz, tl, " ");
         tl = append(tip, tip_sz, tl, nowbuf);
@@ -337,7 +337,7 @@ void render_text(const struct config *cfg, int use24, const struct weather *w,
                     break;
                 case 'u': {
                     char nowbuf[32];
-                    if (fmt_now(use24, nowbuf, sizeof nowbuf) >= 0)
+                    if (fmt_now(use24, cfg->last_updated_format, nowbuf, sizeof nowbuf) >= 0)
                         FMT_APPEND("%s", nowbuf);
                     break;
                 }

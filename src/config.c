@@ -211,6 +211,9 @@ int load_config(const char *path, struct config *cfg)
         } else if (strcmp(p, "forecast-date-format") == 0) {
             copy_cfg_value(p, val, cfg->forecast_date_format,
                            sizeof cfg->forecast_date_format);
+        } else if (strcmp(p, "last-updated-format") == 0) {
+            copy_cfg_value(p, val, cfg->last_updated_format,
+                           sizeof cfg->last_updated_format);
         } else if (strcmp(p, "forecast-days") == 0) {
             char *end;
             long v = strtol(val, &end, 10);

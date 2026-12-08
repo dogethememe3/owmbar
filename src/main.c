@@ -25,7 +25,8 @@
  * Usage: owmbar [--units celsius|fahrenheit] [--time-format 24|12]
  *        [--lang CODE] [--interval SECONDS] [--timeout SECONDS] [--config PATH]
  *        [--lat LAT] [--lon LON] [--forecast-date-format FORMAT]
- *        [--format FORMAT] [--plain] [--no-forecast] [--refresh] [--no-tooltip]
+ *        [--last-updated-format FORMAT] [--format FORMAT] [--plain] [--no-forecast]
+ *        [--refresh] [--no-tooltip]
  *        [--tooltip-order LIST] [--rain-chance auto|always] [--once] [-h]
  */
 #define _POSIX_C_SOURCE 200809
@@ -59,6 +60,7 @@ static void usage(void)
             "  --lat LAT                      latitude (requires --lon; overrides config)\n"
             "  --lon LON                      longitude (requires --lat; overrides config)\n"
             "  --forecast-date-format FORMAT  strftime format of the forecast day header\n"
+            "  --last-updated-format FORMAT   strftime format of the last updated timestamp (default: dd/mm hh:mm)\n"
             "  --format FORMAT              custom one-line format (wttr.in-style, e.g. %%c %%t)\n"
             "  --plain                        print plain text instead of JSON\n"
             "  --no-forecast                do not show the forecast table\n"
@@ -151,6 +153,7 @@ int main(int argc, char **argv)
     double interval = -1.0;
     int timeout_s = -1;
     char forecast_date_format[64] = "";
+    char last_updated_format[64] = "";
     char format[128] = "";
     char tooltip_order[256] = "";
     char cli_lat[32] = "";
@@ -232,6 +235,15 @@ int main(int argc, char **argv)
                 return 1;
             }
             snprintf(forecast_date_format, sizeof forecast_date_format, "%s", argv[i + 1]);
+            i++;
+        } else if (!strcmp(argv[i], "--last-updated-format")) {
+            if (i + 1 >= argc)
+                return need_arg("--last-updated-format");
+            if (strlen(argv[i + 1]) >= sizeof last_updated_format) {
+                fprintf(stderr, "owmbar: --last-updated-format too long\n");
+                return 1;
+            }
+            snprintf(last_updated_format, sizeof last_updated_format, "%s", argv[i + 1]);
             i++;
         } else if (!strcmp(argv[i], "--format")) {
             if (i + 1 >= argc)
@@ -418,6 +430,8 @@ int main(int argc, char **argv)
             int eff_use24 = (use24 >= 0) ? use24 : cfg.use24;
             if (forecast_date_format[0])
                 snprintf(cfg.forecast_date_format, sizeof cfg.forecast_date_format, "%s", forecast_date_format);
+            if (last_updated_format[0])
+                snprintf(cfg.last_updated_format, sizeof cfg.last_updated_format, "%s", last_updated_format);
             if (format[0])
                 snprintf(cfg.format, sizeof cfg.format, "%s", format);
             if (tooltip_order[0])

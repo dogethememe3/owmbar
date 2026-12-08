@@ -9,6 +9,7 @@ owmbar \- weather display for waybar
 [\fB\-\-interval\fR SECONDS]
 [\fB\-\-timeout\fR SECONDS]
 [\fB\-\-forecast-date-format\fR FORMAT]
+[\fB\-\-last-updated-format\fR FORMAT]
 [\fB\-\-format\fR FORMAT]
 [\fB\-\-plain\fR]
 [\fB\-\-no-forecast\fR]
@@ -111,6 +112,12 @@ name, \fB%A\fR full weekday name, \fB%b\fR/\fB%B\fR month name (short/full),
 (12h), \fB%M\fR minute, \fB%S\fR second, \fB%p\fR AM/PM, \fB%U\fR/\fB%W\fR week
 number, \fB%u\fR/\fB%w\fR day of week, \fB%x\fR/\fB%X\fR date/time in locale
 format, \fB%y\fR/\fB%Y\fR year, \fB%%\fR literal percent.
+.TP
+.B \-\-last-updated-format FORMAT
+strftime format of the "last updated" timestamp in the tooltip (and the
+\fB%u\fB format placeholder). Default: \fBdd/mm hh:mm\fB in 24-hour mode and
+\fBdd/mm h:mm AM/PM\fB in 12-hour mode. Any standard strftime directive may be
+used.
 .TP
 .B \-\-format FORMAT
 Custom one-line format using wttr.in-style placeholders. Supported
@@ -222,6 +229,11 @@ Refresh interval in seconds. Default: \fB3600\fB. Must be positive and at most
 .B forecast-date-format
 strftime format of the forecast day header (day name and date).
 Default: \fB%a %d/%m\fB (e.g. "Sat 29/11").
+.TP
+.B last-updated-format
+strftime format of the "last updated" timestamp in the tooltip (and the
+\fB%u\fB format placeholder). Default: \fBdd/mm hh:mm\fB in 24-hour mode and
+\fBdd/mm h:mm AM/PM\fB in 12-hour mode. Empty value uses the default.
 .TP
 .B forecast-days
 Number of days shown in the tooltip forecast table (\fB1\fB to \fB5\fB);

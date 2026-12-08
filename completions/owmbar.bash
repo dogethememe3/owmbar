@@ -17,13 +17,13 @@ _owmbar() {
 
     local flags=(
         --units --time-format --lang --interval --timeout
-        --config --lat --lon --forecast-date-format --format
+        --config --lat --lon --forecast-date-format --last-updated-format --format
         --rain-chance --tooltip-order
         --no-forecast --refresh --plain --no-tooltip --once --no-errors --help
     )
     local all_flags=("${flags[@]}" -c -h)
     local value_opts=(--units --time-format --lang --interval --timeout \
-        --config --lat --lon --forecast-date-format --format \
+        --config --lat --lon --forecast-date-format --last-updated-format --format \
         --rain-chance --tooltip-order -c)
 
     # Is the previous word an option that expects a value?

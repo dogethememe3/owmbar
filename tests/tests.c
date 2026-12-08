@@ -366,6 +366,24 @@ static void test_tooltip_order(void)
         CHECK(cfg4.tooltip_order[0] == TOOLTIP_PRECIP);
     }
 
+    /* A custom last-updated-format is stored; empty means default. */
+    FILE *f5 = fopen(path, "w");
+    if (f5) {
+        fputs("api_key=abc123\nlast-updated-format=%d.%m.%Y %H:%M\n", f5);
+        fclose(f5);
+        struct config cfg5 = {0};
+        CHECK(load_config(path, &cfg5) == 0);
+        CHECK(strcmp(cfg5.last_updated_format, "%d.%m.%Y %H:%M") == 0);
+    }
+    FILE *f6 = fopen(path, "w");
+    if (f6) {
+        fputs("api_key=abc123\nlast-updated-format=\n", f6);
+        fclose(f6);
+        struct config cfg6 = {0};
+        CHECK(load_config(path, &cfg6) == 0);
+        CHECK(cfg6.last_updated_format[0] == '\0');
+    }
+
     remove(path);
 }
 
@@ -390,20 +408,33 @@ static void test_fmt_unix(void)
     fmt_unix(37235, 0, buf, sizeof buf); /* 1970-01-01 10:20 UTC */
     CHECK(strcmp(buf, "10:20 AM") == 0);
 
-    /* fmt_now: "dd/mm hh:mm" (24h) or "dd/mm h:mm AM/PM" (12h). */
+    /* fmt_now: "dd/mm hh:mm" (24h) or "dd/mm h:mm AM/PM" (12h) by default. */
     struct tm now_tm = {0};
     time_t now_ts = time(NULL);
     localtime_r(&now_ts, &now_tm);
     char nowbuf[32];
-    CHECK(fmt_now(1, nowbuf, sizeof nowbuf) == 11);
+    CHECK(fmt_now(1, "", nowbuf, sizeof nowbuf) == 11);
     CHECK(nowbuf[2] == '/' && nowbuf[5] == ' ' && nowbuf[8] == ':');
     /* 12h is 14 chars when the hour is 10 or 11 (two digits), else 13. */
     int h12 = now_tm.tm_hour % 12;
-    CHECK(fmt_now(0, nowbuf, sizeof nowbuf) == (h12 == 10 || h12 == 11) ? 14 : 13);
+    CHECK(fmt_now(0, "", nowbuf, sizeof nowbuf) == (h12 == 10 || h12 == 11) ? 14 : 13);
     /* The date part matches the current local date. */
     char nowdate[16];
     strftime(nowdate, sizeof nowdate, "%d/%m", &now_tm);
     CHECK(strncmp(nowbuf, nowdate, 5) == 0);
+
+    /* A custom format is applied verbatim as a strftime format, regardless
+     * of the 24h/12h setting. */
+    char custombuf[32];
+    char expected[32];
+    int expected_len = (int)strftime(expected, sizeof expected, "%d.%m.%Y %H:%M", &now_tm);
+    CHECK(fmt_now(1, "%d.%m.%Y %H:%M", custombuf, sizeof custombuf) == expected_len);
+    CHECK(strcmp(custombuf, expected) == 0);
+    CHECK(fmt_now(0, "%d.%m.%Y %H:%M", custombuf, sizeof custombuf) == expected_len);
+    CHECK(strcmp(custombuf, expected) == 0);
+    /* 12-hour custom format with the locale AM/PM marker. */
+    CHECK(fmt_now(0, "%d/%m %I:%M %p", custombuf, sizeof custombuf) > 0);
+    CHECK(custombuf[5] == ' ' && custombuf[8] == ':' && custombuf[11] == ' ');
 }
 
 /* Append one forecast list entry to buf (inserting a comma as needed);
@@ -751,6 +782,15 @@ static void test_tooltip_precipitation(void)
     char tip[4096];
     build_tooltip(&cfg, 0, 1, "52.5", "13.4", &w, tip, sizeof tip);
     CHECK(strstr(tip, "Precipitation: 4 mm") != NULL);
+
+    /* A custom last-updated-format is used in the tooltip. */
+    strcpy(cfg.last_updated_format, "%d.%m.%Y %H:%M");
+    build_tooltip(&cfg, 0, 1, "52.5", "13.4", &w, tip, sizeof tip);
+    char expected[32];
+    (void)strftime(expected, sizeof expected, "%d.%m.%Y %H:%M", &now_tm);
+    char *p = strstr(tip, "Last updated: ");
+    CHECK(p != NULL);
+    CHECK(p != NULL && strncmp(p + strlen("Last updated: "), expected, strlen(expected)) == 0);
 
     /* No precipitation today -> line hidden. */
     for (int b = 0; b < 8; b++)

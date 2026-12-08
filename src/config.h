@@ -33,6 +33,7 @@ struct config {
     double interval; /* refresh interval in seconds (default 3600) */
     int timeout_s;   /* network timeout in seconds (default 15) */
     char forecast_date_format[64]; /* strftime format of the forecast day header */
+    char last_updated_format[64];  /* strftime format of the "last updated" timestamp; empty = default */
     int forecast_days; /* days shown in the forecast table (default 3) */
     int rain_chance_always; /* 1 = always show rain chance in forecast cells */
     int no_forecast;   /* 1 = do not show the forecast table */
