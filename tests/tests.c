@@ -391,14 +391,16 @@ static void test_fmt_unix(void)
     CHECK(strcmp(buf, "10:20 AM") == 0);
 
     /* fmt_now: "dd/mm hh:mm" (24h) or "dd/mm h:mm AM/PM" (12h). */
-    char nowbuf[32];
-    CHECK(fmt_now(1, nowbuf, sizeof nowbuf) == 11);
-    CHECK(nowbuf[2] == '/' && nowbuf[5] == ' ' && nowbuf[8] == ':');
-    CHECK(fmt_now(0, nowbuf, sizeof nowbuf) == 13);
-    /* The date part matches the current local date. */
     struct tm now_tm = {0};
     time_t now_ts = time(NULL);
     localtime_r(&now_ts, &now_tm);
+    char nowbuf[32];
+    CHECK(fmt_now(1, nowbuf, sizeof nowbuf) == 11);
+    CHECK(nowbuf[2] == '/' && nowbuf[5] == ' ' && nowbuf[8] == ':');
+    /* 12h is 14 chars when the hour is 10 or 11 (two digits), else 13. */
+    int h12 = now_tm.tm_hour % 12;
+    CHECK(fmt_now(0, nowbuf, sizeof nowbuf) == (h12 == 10 || h12 == 11) ? 14 : 13);
+    /* The date part matches the current local date. */
     char nowdate[16];
     strftime(nowdate, sizeof nowdate, "%d/%m", &now_tm);
     CHECK(strncmp(nowbuf, nowdate, 5) == 0);
