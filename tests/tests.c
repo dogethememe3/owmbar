@@ -438,6 +438,12 @@ static void test_fmt_unix(void)
     /* 12-hour custom format with the locale AM/PM marker. */
     CHECK(fmt_now(0, "%d/%m %I:%M %p", custombuf, sizeof custombuf) > 0);
     CHECK(custombuf[5] == ' ' && custombuf[8] == ':' && custombuf[11] == ' ');
+
+    /* A custom format whose result does not fit is reported as failure:
+     * strftime returns 0 on truncation and leaves the buffer untouched,
+     * which callers would otherwise render as garbage. */
+    char tiny[8];
+    CHECK(fmt_now(1, "%Y%m%d%H%M%S", tiny, sizeof tiny) == -1);
 }
 
 /* Append one forecast list entry to buf (inserting a comma as needed);
@@ -794,6 +800,12 @@ static void test_tooltip_precipitation(void)
     char *p = strstr(tip, "Last updated: ");
     CHECK(p != NULL);
     CHECK(p != NULL && strncmp(p + strlen("Last updated: "), expected, strlen(expected)) == 0);
+
+    /* A last-updated-format whose result does not fit omits the line
+     * instead of rendering uninitialized buffer contents. */
+    strcpy(cfg.last_updated_format, "%Y%m%d%H%M%S %Y%m%d%H%M%S %Y");
+    build_tooltip(&cfg, 0, 1, "52.5", "13.4", &w, tip, sizeof tip);
+    CHECK(strstr(tip, "Last updated:") == NULL);
 
     /* No precipitation today -> line hidden. */
     for (int b = 0; b < 8; b++)
@@ -1215,6 +1227,13 @@ static void test_render_text(void)
         }
         CHECK(strcmp(text, expected) == 0);
     }
+
+    /* A last-updated-format whose result does not fit renders nothing
+     * instead of uninitialized buffer contents. */
+    strcpy(cfg.last_updated_format, "%Y%m%d%H%M%S %Y%m%d%H%M%S %Y");
+    render_text(&cfg, 1, &w, text, sizeof text);
+    CHECK(strcmp(text, "") == 0);
+    cfg.last_updated_format[0] = 0;
 
     /* %p: today's total precipitation from the forecast cache. */
     struct day_forecast pdays[1];

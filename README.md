@@ -116,7 +116,8 @@ Any standard [strftime](https://man7.org/linux/man-pages/man3/strftime.3.html)
 directive may be used (also rendered by the `%u` format placeholder). Default
 is `dd/mm hh:mm` in 24h mode and `dd/mm h:mm AM/PM` in 12h mode; note that the
 12h default can't be reproduced with strftime since `%I` is zero-padded
-(`02:35 PM` instead of `2:35 PM`).
+(`02:35 PM` instead of `2:35 PM`). If the formatted timestamp does not fit
+where it is displayed, it is omitted.
 
 ## CSS classes
 
