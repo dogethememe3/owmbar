@@ -475,6 +475,12 @@ static void test_fmt_unix(void)
      * which callers would otherwise render as garbage. */
     char tiny[8];
     CHECK(fmt_now(1, "%Y%m%d%H%M%S", tiny, sizeof tiny) == -1);
+
+    /* The default format honors the same contract: a result that does not fit
+     * is reported as failure (-1), not the would-be length snprintf returns
+     * on truncation. The 24h default is always 11 chars, so 8 never fits. */
+    char small[8];
+    CHECK(fmt_now(1, "", small, sizeof small) == -1);
 }
 
 /* Append one forecast list entry to buf (inserting a comma as needed);

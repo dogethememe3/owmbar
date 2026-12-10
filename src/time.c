@@ -65,7 +65,11 @@ int fmt_now(int use24, const char *fmt, char *out, size_t n)
     char upddate[16], tbuf[32];
     strftime(upddate, sizeof upddate, "%d/%m", &now_tm);
     fmt_time(&now_tm, use24, tbuf, sizeof tbuf);
-    return snprintf(out, n, "%s %s", upddate, tbuf);
+    /* snprintf returns the would-be length on truncation; report failure so
+     * this path matches the custom-format branch and the documented contract
+     * (callers omit the timestamp instead of rendering a truncated one). */
+    int r = snprintf(out, n, "%s %s", upddate, tbuf);
+    return (r < 0 || (size_t)r >= n) ? -1 : r;
 }
 
 /* "01" (24h) or "1 AM" (12h) — hour only, for forecast row labels */
