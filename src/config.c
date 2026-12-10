@@ -18,6 +18,12 @@ static const char *tooltip_field_names[] = {
     "cloud-cover", "high-low", "sunrise", "sunset",
     "precipitation",
 };
+/* The names array must stay index-aligned with enum tooltip_field:
+ * parse_tooltip_order iterates TOOLTIP_NFIELDS entries, so a mismatch
+ * would read out of bounds. Fail the build instead (negative array size). */
+typedef char tooltip_field_names_align_check[
+    (sizeof(tooltip_field_names) / sizeof(tooltip_field_names[0])
+        == TOOLTIP_NFIELDS) ? 1 : -1];
 /* Parse a comma-separated list of tooltip field names into order (at most
  * TOOLTIP_NFIELDS entries) and set *nfields; unknown tokens are skipped.
  * Returns 0 on success, -1 if any token was unknown. */
