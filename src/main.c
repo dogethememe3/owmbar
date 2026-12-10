@@ -56,20 +56,20 @@ static void usage(void)
             "  --lang CODE                    language for API descriptions and tooltip labels (de, pl, fr, ru, uk, cs, sk, hu, it, es, nl); defaults to system locale\n"
             "  --interval SECONDS             refresh interval in seconds (default: 3600; cannot be used with --once)\n"
             "  --timeout SECONDS              network timeout in seconds (default: 15)\n"
-            "  -c, --config PATH            config file (default: ~/.config/owmbar/config)\n"
+            "  -c, --config PATH              config file (default: ~/.config/owmbar/config)\n"
             "  --lat LAT                      latitude (requires --lon; overrides config)\n"
             "  --lon LON                      longitude (requires --lat; overrides config)\n"
             "  --forecast-date-format FORMAT  strftime format of the forecast day header\n"
             "  --last-updated-format FORMAT   strftime format of the last updated timestamp (default: dd/mm hh:mm)\n"
-            "  --format FORMAT              custom one-line format (wttr.in-style, e.g. %%c %%t)\n"
+            "  --format FORMAT                custom one-line format (wttr.in-style, e.g. %%c %%t)\n"
             "  --plain                        print plain text instead of JSON\n"
-            "  --no-forecast                do not show the forecast table\n"
+            "  --no-forecast                  do not show the forecast table\n"
             "  --refresh                      signal the running instance to refresh immediately and exit\n"
-            "  --no-tooltip                 do not show the tooltip\n"
-            "  --tooltip-order LIST         comma-separated tooltip fields in display order (default: all)\n"
+            "  --no-tooltip                   do not show the tooltip\n"
+            "  --tooltip-order LIST           comma-separated tooltip fields in display order (default: all)\n"
             "  --rain-chance auto|always      always show rain chance in the forecast table\n"
             "  --once                         fetch once and exit\n"
-            "  --no-errors                    do not print any error output\n"
+            "  --no-errors                    do not print runtime error output\n"
             "  -h, --help                     show this help\n");
 }
 
@@ -212,7 +212,7 @@ int main(int argc, char **argv)
             interval = strtod(argv[i + 1], &end);
             if (end == argv[i + 1] || *end != 0 || !isfinite(interval) || !(interval > 0) ||
                 interval > 86400.0) {
-                fprintf(stderr, "owmbar: --interval must be between 0 and 86400\n");
+                fprintf(stderr, "owmbar: --interval must be greater than 0 and at most 86400\n");
                 return 1;
             }
             i++;

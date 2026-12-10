@@ -299,7 +299,7 @@ void do_fetch(const struct config *cfg, int fahrenheit, int use24)
     return;
 
 bad_response:
-    emit_error(cfg->plain, "bad response from OpenWeatherMap API");
+    emit_error(cfg->plain, "invalid weather data from OpenWeatherMap API");
     json_free(root);
     free(body);
     return;
