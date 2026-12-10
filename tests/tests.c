@@ -666,6 +666,139 @@ static void test_forecast_parse(void)
     }
 }
 
+/* Parse a captured real /data/2.5/forecast response (tests/fixtures/
+ * forecast.json, Bergen NO, 40 entries over 6 dates) and check the parser
+ * against the actual API schema. The synthetic tests above build JSON from
+ * the schema the parser was written against; this fixture locks in the real
+ * schema (rain.3h / snow.3h precipitation, 40-entry 120h window) so a
+ * schema-mirroring bug like the historical "pod" key cannot recur. The
+ * per-block precipitation is recomputed independently from the raw JSON,
+ * matched by timestamp. Run from the repository root (make check does). */
+static void test_forecast_fixture(void)
+{
+    setenv("TZ", "UTC", 1);
+    tzset();
+
+    FILE *f = fopen("tests/fixtures/forecast.json", "r");
+    CHECK(f != NULL);
+    if (!f)
+        return;
+    char buf[65536]; /* the fixture is ~17 KiB */
+    size_t len = fread(buf, 1, sizeof buf - 1, f);
+    fclose(f);
+    buf[len] = '\0';
+    CHECK(len > 0);
+
+    struct json_value *root = NULL;
+    CHECK(json_parse(buf, len, &root) == 0);
+    if (!root)
+        return;
+
+    /* The real response is a 40-entry (120h) list; cnt agrees with it. */
+    const struct json_value *list = json_obj_get(root, "list");
+    CHECK(list && list->type == JSON_ARRAY);
+    CHECK(list->nitems == 40);
+    double cnt = 0;
+    CHECK(json_obj_num(root, "cnt", &cnt) == 0 && cnt == 40);
+
+    struct day_forecast days[FORECAST_MAX_DAYS];
+    nearest_pop = -1.0;
+    nearest_pop_have = 0;
+    int ndays = parse_forecast_list(root, days, &nearest_pop, &nearest_pop_have);
+    CHECK(ndays >= 1 && ndays <= FORECAST_MAX_DAYS);
+
+    /* The fixture must contain precipitation, otherwise the per-block
+     * precipitation checks below would be vacuous. */
+    int wet = 0;
+    for (size_t e = 0; e < list->nitems; e++) {
+        const struct json_value *el = list->items[e];
+        double r = 0, s = 0;
+        const struct json_value *rain = json_obj_get(el, "rain");
+        if (rain && rain->type == JSON_OBJECT)
+            json_obj_num(rain, "3h", &r);
+        const struct json_value *snow = json_obj_get(el, "snow");
+        if (snow && snow->type == JSON_OBJECT)
+            json_obj_num(snow, "3h", &s);
+        if (r > 0 || s > 0)
+            wet++;
+    }
+    CHECK(wet > 0);
+
+    char prev_date[11] = "";
+    for (int d = 0; d < ndays; d++) {
+        CHECK(days[d].date[0] != 0);
+        CHECK(strlen(days[d].date) == 10);
+        CHECK(strcmp(days[d].date, prev_date) > 0); /* strictly increasing */
+        snprintf(prev_date, sizeof prev_date, "%s", days[d].date);
+        CHECK(days[d].nblocks >= 1 && days[d].nblocks <= FORECAST_BLOCKS_PER_DAY);
+        /* Complete day: first block at midnight, last block at or after
+         * 21:00 (the day_complete contract). */
+        CHECK(days[d].blocks[0].tmt.tm_hour == 0 && days[d].blocks[0].tmt.tm_min == 0);
+        CHECK(days[d].blocks[days[d].nblocks - 1].tmt.tm_hour >= 21);
+        CHECK(days[d].ok_tmax && days[d].ok_tmin);
+        CHECK(days[d].tmax >= days[d].tmin);
+        /* Plausible temperatures: guards against reading a wrong field
+         * (e.g. pressure ~1000 would fail the upper bound). */
+        CHECK(days[d].tmax >= -90 && days[d].tmax <= 60);
+        CHECK(days[d].tmin >= -90 && days[d].tmin <= 60);
+
+        for (int b = 0; b < days[d].nblocks; b++) {
+            const struct forecast_block *blk = &days[d].blocks[b];
+            CHECK(blk->pop >= 0 && blk->pop <= 1);
+            CHECK(blk->precip >= 0);
+
+            /* Recompute this block's precipitation from the raw entry with
+             * the same timestamp: rain.3h + snow.3h, in that order. */
+            time_t ts = mktime(&blk->tmt); /* TZ=UTC: tmt is the UTC breakdown */
+            double expected = 0;
+            int found = 0;
+            for (size_t e = 0; e < list->nitems; e++) {
+                const struct json_value *el = list->items[e];
+                double dt = 0;
+                if (json_obj_num(el, "dt", &dt) != 0)
+                    continue;
+                if ((time_t)dt != ts)
+                    continue;
+                found = 1;
+                const struct json_value *rain = json_obj_get(el, "rain");
+                if (rain && rain->type == JSON_OBJECT) {
+                    double r = 0;
+                    if (json_obj_num(rain, "3h", &r) == 0)
+                        expected += r;
+                }
+                const struct json_value *snow = json_obj_get(el, "snow");
+                if (snow && snow->type == JSON_OBJECT) {
+                    double s = 0;
+                    if (json_obj_num(snow, "3h", &s) == 0)
+                        expected += s;
+                }
+                break;
+            }
+            CHECK(found);
+            CHECK(blk->precip == expected);
+        }
+    }
+
+    /* The nearest block's rain chance is the pop of the first entry with a
+     * valid dt and temperature (the list is chronological). */
+    if (nearest_pop_have) {
+        for (size_t e = 0; e < list->nitems; e++) {
+            const struct json_value *el = list->items[e];
+            double dt = 0, temp = 0;
+            if (json_obj_num(el, "dt", &dt) != 0)
+                continue;
+            if (json_obj_num(json_obj_get(el, "main"), "temp", &temp) != 0)
+                continue;
+            double pop = 0;
+            json_obj_num(el, "pop", &pop);
+            CHECK(nearest_pop == pop);
+            break;
+        }
+    }
+
+    json_free(root);
+}
+
 static void test_forecast_cache(void)
 {
     /* An empty cache is never valid. */
@@ -1700,6 +1833,7 @@ int main(void)
     test_fmt_unix();
     test_forecast_cache();
     test_forecast_parse();
+    test_forecast_fixture();
     test_forecast_table();
     test_tooltip_precipitation();
     test_iso_country_name();
