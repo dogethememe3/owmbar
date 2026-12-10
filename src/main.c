@@ -27,7 +27,7 @@
  *        [--lat LAT] [--lon LON] [--forecast-date-format FORMAT]
  *        [--last-updated-format FORMAT] [--format FORMAT] [--plain] [--no-forecast]
  *        [--refresh] [--no-tooltip]
- *        [--tooltip-order LIST] [--forecast-fields LIST]
+ *        [--tooltip-order LIST] [--forecast-fields LIST] [--forecast-step 3|6]
  *        [--rain-chance auto|always] [--once] [-h]
  */
 #define _POSIX_C_SOURCE 200809
@@ -69,6 +69,7 @@ static void usage(void)
             "  --no-tooltip                   do not show the tooltip\n"
             "  --tooltip-order LIST           comma-separated tooltip fields in display order (default: all)\n"
             "  --forecast-fields LIST         comma-separated per-block metrics in the table (wind, gust, feels-like, humidity)\n"
+            "  --forecast-step 3|6            hours between forecast table rows (default: 3)\n"
             "  --rain-chance auto|always      always show rain chance in the forecast table\n"
             "  --once                         fetch once and exit\n"
             "  --no-errors                    do not print runtime error output\n"
@@ -154,6 +155,7 @@ int main(int argc, char **argv)
     int use24 = -1, fahrenheit = -1, rain_chance_always = -1, no_forecast = -1, refresh_forecast = 0, plain = -1, no_tooltip = -1, once = 0;
     double interval = -1.0;
     int timeout_s = -1;
+    int forecast_step = 0; /* 0 = not set on the command line (valid: 3 or 6) */
     char forecast_date_format[64] = "";
     char last_updated_format[64] = "";
     char format[128] = "";
@@ -314,6 +316,19 @@ int main(int argc, char **argv)
             }
             snprintf(forecast_fields, sizeof forecast_fields, "%s", argv[i + 1]);
             i++;
+        } else if (!strcmp(argv[i], "--forecast-step")) {
+            if (i + 1 >= argc)
+                return need_arg("--forecast-step");
+            if (!strcmp(argv[i + 1], "3")) {
+                forecast_step = 3;
+                i++;
+            } else if (!strcmp(argv[i + 1], "6")) {
+                forecast_step = 6;
+                i++;
+            } else {
+                fprintf(stderr, "--forecast-step must be 3 or 6\n");
+                return 1;
+            }
         } else if (!strcmp(argv[i], "--lat")) {
             if (i + 1 >= argc)
                 return need_arg("--lat");
@@ -440,6 +455,8 @@ int main(int argc, char **argv)
                 cfg.plain = plain;
             if (no_tooltip >= 0)
                 cfg.no_tooltip = no_tooltip;
+            if (forecast_step > 0)
+                cfg.forecast_step = forecast_step;
         }
         if (!reason && !cfg.location_ip) {
             if (!cfg.have_lat || !is_number(cfg.lat))

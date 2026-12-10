@@ -46,6 +46,7 @@ struct config {
     char forecast_date_format[64]; /* strftime format of the forecast day header */
     char last_updated_format[64];  /* strftime format of the "last updated" timestamp; empty = default */
     int forecast_days; /* days shown in the forecast table (default 3) */
+    int forecast_step; /* hours between rendered forecast rows: 3 or 6 (default 3) */
     int rain_chance_always; /* 1 = always show rain chance in forecast cells */
     int no_forecast;   /* 1 = do not show the forecast table */
     int refresh_forecast; /* 1 = bypass the forecast cache this cycle (set on SIGUSR1) */

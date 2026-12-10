@@ -11,13 +11,13 @@ last update time) plus a
 
 The forecast covers up to 5 days, each day listing 3-hour blocks with
 the temperature and icon; the first block is the first API grid point after local
-midnight.
+midnight. The nearest upcoming block is shown in bold.
 
 ![owmbar in Waybar with tooltip](img/owmbar.png)
 
 ## Usage
 
-    owmbar [--units celsius|fahrenheit] [--time-format 24|12] [--lang CODE] [--rain-chance auto|always] [--no-forecast] [--refresh] [--no-tooltip] [--forecast-date-format FORMAT] [--last-updated-format FORMAT] [--format FORMAT] [--plain] [--interval SECONDS] [--timeout SECONDS] [--lat LAT] [--lon LON] [--tooltip-order LIST] [-c, --config PATH] [--once] [--no-errors] [-h, --help]
+    owmbar [--units celsius|fahrenheit] [--time-format 24|12] [--lang CODE] [--rain-chance auto|always] [--no-forecast] [--refresh] [--no-tooltip] [--forecast-date-format FORMAT] [--last-updated-format FORMAT] [--format FORMAT] [--plain] [--interval SECONDS] [--timeout SECONDS] [--lat LAT] [--lon LON] [--tooltip-order LIST] [--forecast-fields LIST] [--forecast-step 3|6] [-c, --config PATH] [--once] [--no-errors] [-h, --help]
 
 The current weather is refetched every cycle, but the forecast table is cached
 for 3 hours, matching the API's grid update interval. To force a fresh
@@ -67,6 +67,7 @@ and used as a fallback when the IP lookup is unavailable.
 | `forecast-date-format` | `%a %d/%m` | Format of the forecast day header (strftime) |
 | `last-updated-format`  | —         | Format of the "last updated" timestamp (strftime); empty = default (`dd/mm hh:mm` in 24h mode, `dd/mm h:mm AM/PM` in 12h mode) |
 | `forecast-days`  | `3`       | Number of days shown in the tooltip forecast table (`0` hides it, 1–5) |
+| `forecast-step`  | `3`       | Hours between forecast table rows (`3` or `6`); `6` shows every other 3-hour block |
 | `rain-chance`    | `auto`    | `auto` (show if chance is above 0%) or `always`; show rain chance in all forecast cells |
 | `forecast-fields` | (none)   | Comma-separated per-block metrics appended to each forecast cell (e.g. `wind,gust,feels-like,humidity`), in the listed order; widens the table |
 | `format`       | `%f`   | Custom one-line format using wttr.in-style placeholders (e.g. `%c %t`); empty = default temperature display |

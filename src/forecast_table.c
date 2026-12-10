@@ -10,9 +10,10 @@
 #include "time.h"
 #include "tooltip.h"
 
-/* Render the forecast table (one column per day, one row per 3-hour step,
+/* Render the forecast table (one column per day, one row per forecast step,
  * plus a daily high/low row) into tip and return the new position. At most
- * 5 days are rendered; a non-positive ndays is a no-op. */
+ * 5 days are rendered; a non-positive ndays is a no-op. Rows are rendered
+ * every forecast_step hours (3 or 6); the nearest upcoming block is bolded. */
 int append_forecast_table(char *tip, size_t tip_sz, int tl,
                            const struct day_forecast *days, int ndays,
                            int use24, const struct config *cfg,
@@ -24,7 +25,9 @@ int append_forecast_table(char *tip, size_t tip_sz, int tl,
         ndays = FORECAST_MAX_DAYS;
     if (ndays <= 0)
         return tl;
-    /* Horizontal table: one column per day, one row per 3-hour step. */
+    /* Horizontal table: one column per day, one row per forecast step. A
+     * 6-hour step skips every other 3-hour block; anything else is 3. */
+    int stride = cfg->forecast_step == 6 ? 2 : 1;
     char header[FORECAST_MAX_DAYS][64];
     char cell[FORECAST_MAX_DAYS][FORECAST_BLOCKS_PER_DAY][64];
     char hlcell[FORECAST_MAX_DAYS][32];
@@ -34,7 +37,7 @@ int append_forecast_table(char *tip, size_t tip_sz, int tl,
     if (nrows > FORECAST_BLOCKS_PER_DAY)
         nrows = FORECAST_BLOCKS_PER_DAY;
     int lblw = 0;
-    for (int b = 0; b < nrows; b++) {
+    for (int b = 0; b < nrows; b += stride) {
         char ftbuf[32];
         fmt_hour(&days[0].blocks[b].tmt, use24, ftbuf, sizeof ftbuf);
         snprintf(label[b], sizeof label[b], "%s", ftbuf);
@@ -63,7 +66,7 @@ int append_forecast_table(char *tip, size_t tip_sz, int tl,
     #pragma GCC diagnostic pop
         colw[d] = (int)utf8_charlen(header[d]);
         int l;
-        for (int b = 0; b < nrows; b++) {
+        for (int b = 0; b < nrows; b += stride) {
             if (b < days[d].nblocks) {
                 const struct forecast_block *blk = &days[d].blocks[b];
                 char rain[8] = "", precip[16] = "";
@@ -124,6 +127,23 @@ int append_forecast_table(char *tip, size_t tip_sz, int tl,
         if (l > colw[d])
             colw[d] = l;
     }
+    /* Bold the nearest upcoming block so the current slot stands out; with
+     * a 6-hour step the nearest rendered block may be further ahead. */
+    time_t now = time(NULL);
+    int hl_d = -1, hl_b = -1;
+    for (int d = 0; d < ndays && hl_d < 0; d++) {
+        for (int b = 0; b < nrows; b += stride) {
+            if (b >= days[d].nblocks)
+                continue;
+            struct tm t = days[d].blocks[b].tmt;
+            time_t ts = mktime(&t);
+            if (ts != (time_t)-1 && ts >= now) {
+                hl_d = d;
+                hl_b = b;
+                break;
+            }
+        }
+    }
     tl = append(tip, tip_sz, tl, "\n");
     tl = append(tip, tip_sz, tl, "<span font_family='monospace'>");
     char pad[64];
@@ -142,7 +162,7 @@ int append_forecast_table(char *tip, size_t tip_sz, int tl,
         tl = append(tip, tip_sz, tl, "</b>");
     }
     tl = append(tip, tip_sz, tl, "\n");
-    for (int b = 0; b < nrows; b++) {
+    for (int b = 0; b < nrows; b += stride) {
         if (b > 0)
             tl = append(tip, tip_sz, tl, "\n");
         pad_left(pad, sizeof pad, label[b], lblw);
@@ -152,7 +172,13 @@ int append_forecast_table(char *tip, size_t tip_sz, int tl,
             if (d > 0)
                 tl = append(tip, tip_sz, tl, " ");
             pad_left(pad, sizeof pad, cell[d][b], colw[d]);
-            tl = append(tip, tip_sz, tl, pad);
+            if (d == hl_d && b == hl_b) {
+                tl = append(tip, tip_sz, tl, "<b>");
+                tl = append(tip, tip_sz, tl, pad);
+                tl = append(tip, tip_sz, tl, "</b>");
+            } else {
+                tl = append(tip, tip_sz, tl, pad);
+            }
         }
     }
     if (have_hl) {

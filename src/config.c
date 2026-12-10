@@ -99,7 +99,7 @@ static char warned_keys[8][64];
 static int n_warned_keys = 0;
 
 /* Invalid config values already warned about. */
-static char warned_bad[8][128];
+static char warned_bad[16][128];
 static int n_warned_bad = 0;
 /* Warn once per invalid config value (config is reloaded every refresh
  * cycle); suppress when the table is full. */
@@ -145,6 +145,7 @@ int load_config(const char *path, struct config *cfg)
     cfg->interval = 3600.0; /* default: 1 hour */
     cfg->timeout_s = 15;   /* default: 15 seconds */
     cfg->forecast_days = 3; /* default: 3 days */
+    cfg->forecast_step = 3; /* default: every 3-hour block */
     cfg->tooltip_nfields = TOOLTIP_NFIELDS; /* default: all fields, in order */
     for (int i = 0; i < TOOLTIP_NFIELDS; i++)
         cfg->tooltip_order[i] = i;
@@ -258,6 +259,13 @@ int load_config(const char *path, struct config *cfg)
             } else {
                 warn_bad_value(p, val);
             }
+        } else if (strcmp(p, "forecast-step") == 0) {
+            if (strcmp(val, "3") == 0)
+                cfg->forecast_step = 3;
+            else if (strcmp(val, "6") == 0)
+                cfg->forecast_step = 6;
+            else
+                warn_bad_value(p, val);
         } else if (strcmp(p, "format") == 0) {
             copy_cfg_value(p, val, cfg->format, sizeof cfg->format);
         } else if (strcmp(p, "tooltip-order") == 0) {
@@ -342,6 +350,8 @@ int ensure_config(const char *path)
         "# last-updated-format=\n"
         "# 0 = no forecast\n"
         "# forecast-days=3\n"
+        "# forecast-step=3\n"
+        "# forecast-fields=\n"
         "# rain-chance=auto\n"
         "# format=\n"
         "# tooltip-order=wind,humidity,pressure,visibility,cloud-cover,high-low,sunrise,sunset\n";

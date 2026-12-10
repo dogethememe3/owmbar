@@ -895,6 +895,7 @@ static void test_forecast_table(void)
             blk->pop = (d == 1 && b == 0) ? 0.3 : 0.0;
             blk->precip = (d == 2 && b == 4) ? 0.5 : 0.0;
             snprintf(blk->icon, sizeof blk->icon, "%s", "01d");
+            blk->tmt = days[d].tmt;
             blk->tmt.tm_hour = 1 + 3 * b;
         }
     }
@@ -980,6 +981,7 @@ static void test_forecast_table_fields(void)
     blk->feels_like = -3.0;
     blk->humidity = 97.0;
     snprintf(blk->icon, sizeof blk->icon, "%s", "01d");
+    blk->tmt = days[0].tmt;
     blk->tmt.tm_hour = 1;
 
     struct config cfg = {0};
@@ -1012,6 +1014,159 @@ static void test_forecast_table_fields(void)
     tip0[sizeof tip0 - 1] = '\0';
     CHECK(strstr(tip0, "7.4") == NULL);
     CHECK(strstr(tip0, "97%") == NULL);
+}
+
+/* Count the <b>...</b> spans in s; for each needle, set found[i] when the
+ * needle appears inside any span. Returns the number of spans. */
+static int count_bold_spans(const char *s, const char *const *needles,
+                            int *found, int nneedles)
+{
+    int nbold = 0;
+    const char *p = s;
+    while ((p = strstr(p, "<b>")) != NULL) {
+        const char *end = strstr(p + 3, "</b>");
+        if (!end)
+            break;
+        nbold++;
+        size_t len = (size_t)(end - (p + 3));
+        char buf[80];
+        if (len < sizeof buf) {
+            memcpy(buf, p + 3, len);
+            buf[len] = '\0';
+            for (int i = 0; i < nneedles; i++)
+                if (strstr(buf, needles[i]))
+                    found[i] = 1;
+        }
+        p = end + 4;
+    }
+    return nbold;
+}
+
+/* With forecast-step=6 the table renders every other 3-hour block. */
+static void test_forecast_table_step(void)
+{
+    struct day_forecast days[1];
+    memset(days, 0, sizeof *days);
+    struct tm t;
+    memset(&t, 0, sizeof t);
+    t.tm_year = 2026 - 1900;
+    t.tm_mon = 11; /* December */
+    t.tm_mday = 1;
+    t.tm_hour = 1;
+    time_t ts = mktime(&t);
+    localtime_r(&ts, &days[0].tmt);
+    days[0].nblocks = 8;
+    days[0].ok_tmax = days[0].ok_tmin = 0; /* no H/L row */
+    for (int b = 0; b < 8; b++) {
+        struct forecast_block *blk = &days[0].blocks[b];
+        blk->temp = 10.0 + b;
+        snprintf(blk->icon, sizeof blk->icon, "%s", "01d");
+        blk->tmt = days[0].tmt;
+        blk->tmt.tm_hour = 1 + 3 * b;
+    }
+
+    struct config cfg = {0};
+    strcpy(cfg.forecast_date_format, "%a %d/%m");
+    cfg.forecast_step = 6;
+
+    struct weather w = {0};
+    w.unit = "°C";
+
+    char tip[4096];
+    append_forecast_table(tip, sizeof tip, 0, days, 1, 1, &cfg, &w);
+    tip[sizeof tip - 1] = '\0';
+
+    /* Strip HTML tags so the line structure matches the rendered grid. */
+    char plain[4096];
+    size_t o = 0;
+    for (const char *p = tip; *p; p++) {
+        if (*p == '<') {
+            while (*p && *p != '>')
+                p++;
+            continue;
+        }
+        plain[o++] = *p;
+    }
+    plain[o] = '\0';
+
+    /* Header + 4 rows (01, 07, 13, 19); the skipped blocks are absent. */
+    const char *labels[4] = {"01", "07", "13", "19"};
+    const char *temps[4] = {"10°C", "12°C", "14°C", "16°C"};
+    int nlines = 0;
+    char *line = strtok(plain, "\n");
+    while (line != NULL) {
+        nlines++;
+        if (nlines >= 2 && nlines <= 5) {
+            const char *label = labels[nlines - 2];
+            size_t ll = strlen(label);
+            CHECK(strncmp(line, label, ll) == 0 && line[ll] == ' ');
+            CHECK(strstr(line, temps[nlines - 2]) != NULL);
+        }
+        line = strtok(NULL, "\n");
+    }
+    CHECK(nlines == 5); /* header + 4 rows, no H/L row */
+    CHECK(strstr(plain, "11°C") == NULL); /* skipped blocks are not rendered */
+    CHECK(strstr(plain, "13°C") == NULL);
+    CHECK(strstr(plain, "15°C") == NULL);
+    CHECK(strstr(plain, "17°C") == NULL);
+}
+
+/* The nearest upcoming block is bolded so the current slot stands out; past
+ * blocks are not. With a 6-hour step the nearest rendered block is
+ * highlighted instead. */
+static void test_forecast_table_highlight(void)
+{
+    struct day_forecast days[2];
+    memset(days, 0, sizeof *days);
+    time_t now = time(NULL);
+    for (int d = 0; d < 2; d++) {
+        days[d].nblocks = 8;
+        days[d].ok_tmax = days[d].ok_tmin = 0; /* no H/L row */
+        for (int b = 0; b < 8; b++) {
+            struct forecast_block *blk = &days[d].blocks[b];
+            blk->temp = 20.0 + d * 10 + b;
+            snprintf(blk->icon, sizeof blk->icon, "%s", "01d");
+            /* Day 0: block 0 is 2h in the past, block 1 is 1h ahead and the
+             * rest further out; day 1 is a full day ahead. */
+            time_t bt = now + (time_t)(d * 24 + b * 3 - 2) * 3600;
+            struct tm bt_tm;
+            localtime_r(&bt, &bt_tm);
+            blk->tmt = bt_tm;
+        }
+    }
+
+    struct weather w = {0};
+    w.unit = "°C";
+    const char *needles[3] = {"20°C", "21°C", "22°C"};
+
+    /* 3-hour step: the nearest upcoming block is day 0 block 1 (1h ahead). */
+    struct config cfg = {0};
+    strcpy(cfg.forecast_date_format, "%a %d/%m");
+    char tip[4096];
+    append_forecast_table(tip, sizeof tip, 0, days, 2, 1, &cfg, &w);
+    tip[sizeof tip - 1] = '\0';
+
+    int found[3] = {0};
+    int nbold = count_bold_spans(tip, needles, found, 3);
+    CHECK(nbold == 3); /* two day headers + the highlighted cell */
+    CHECK(found[1]);   /* nearest upcoming block is bolded */
+    CHECK(!found[0]);  /* past blocks are not */
+    CHECK(!found[2]);  /* further-out blocks are not */
+
+    /* 6-hour step: block 1 is skipped, so block 2 (4h ahead) is nearest. */
+    struct config cfg6 = {0};
+    strcpy(cfg6.forecast_date_format, "%a %d/%m");
+    cfg6.forecast_step = 6;
+    char tip6[4096];
+    append_forecast_table(tip6, sizeof tip6, 0, days, 2, 1, &cfg6, &w);
+    tip6[sizeof tip6 - 1] = '\0';
+
+    found[0] = found[1] = found[2] = 0;
+    nbold = count_bold_spans(tip6, needles, found, 3);
+    CHECK(nbold == 3);
+    CHECK(found[2]);   /* nearest rendered block is bolded */
+    CHECK(!found[1]);  /* skipped blocks are not */
+    CHECK(!found[0]);
 }
 
 static void test_tooltip_precipitation(void)
@@ -1161,7 +1316,7 @@ static void test_bad_values(void)
         fprintf(stderr, "FAIL: cannot create %s\n", path);
         return;
     }
-    fputs("api_key=abc123\nunits=farenheit\ninterval=inf\nforecast-days=7\ntimeout=abc\n"
+    fputs("api_key=abc123\nunits=farenheit\ninterval=inf\nforecast-days=7\nforecast-step=4\ntimeout=abc\n"
           "location=manual\nlat=40.7128\nlon=-74.0060\n", f);
     fclose(f);
 
@@ -1188,6 +1343,7 @@ static void test_bad_values(void)
     CHECK(cfg.fahrenheit == 0); /* units=farenheit not applied */
     CHECK(cfg.interval == 3600.0); /* interval=inf not applied */
     CHECK(cfg.forecast_days == 3 && cfg.no_forecast == 0); /* forecast-days=7 not applied, default kept */
+    CHECK(cfg.forecast_step == 3); /* forecast-step=4 not applied, default kept */
     CHECK(cfg.timeout_s == 15); /* timeout=abc not applied, default kept */
 
     struct config cfg2 = {0};
@@ -1201,7 +1357,7 @@ static void test_bad_values(void)
     FILE *ef = fopen(errpath, "r");
     if (ef) {
         char line[256];
-        int n_units = 0, n_interval = 0, n_days = 0, n_timeout = 0;
+        int n_units = 0, n_interval = 0, n_days = 0, n_step = 0, n_timeout = 0;
         while (fgets(line, sizeof line, ef)) {
             if (strstr(line, "units=farenheit"))
                 n_units++;
@@ -1209,6 +1365,8 @@ static void test_bad_values(void)
                 n_interval++;
             else if (strstr(line, "forecast-days=7"))
                 n_days++;
+            else if (strstr(line, "forecast-step=4"))
+                n_step++;
             else if (strstr(line, "timeout=abc"))
                 n_timeout++;
         }
@@ -1216,6 +1374,7 @@ static void test_bad_values(void)
         CHECK(n_units == 1);
         CHECK(n_interval == 1);
         CHECK(n_days == 1);
+        CHECK(n_step == 1);
         CHECK(n_timeout == 1);
     }
     remove(errpath);
@@ -2142,6 +2301,8 @@ int main(void)
     test_forecast_fixture_nonutc();
     test_forecast_table();
     test_forecast_table_fields();
+    test_forecast_table_step();
+    test_forecast_table_highlight();
     test_tooltip_precipitation();
     test_iso_country_name();
     test_tooltip_label();
