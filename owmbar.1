@@ -43,7 +43,12 @@ rendered as a horizontal table: one column per day (with the day name and
 date as the header), one row per 3-hour block (with the time as the label),
 and a final row with each day's high/low; each cell holds the temperature
 and weather icon (and rain chance when non-zero, precipitation amount in mm
-when non-zero), wrapped in a monospace font so the columns stay aligned. The \fBfeels_like\fR and \fBwind\fR keys carry the
+when non-zero), wrapped in a monospace font so the columns stay aligned.
+The blocks are the API's fixed 3-hour grid points (00, 03, ... 21 UTC)
+shown in local time, so a day's first row is not necessarily midnight
+(01:00 in CET, for example); only complete 8-block days are listed, so
+the current day drops out once its first block has passed and the
+120-hour window typically yields 4 complete days. The \fBfeels_like\fR and \fBwind\fR keys carry the
 feels-like temperature and wind speed as formatted strings with units, so they can be used directly in waybar formats;
 \fBwind\fR is an empty string when unavailable or zero.
 .PP
@@ -249,7 +254,8 @@ strftime format of the "last updated" timestamp in the tooltip (and the
 .TP
 .B forecast-days
 Number of days shown in the tooltip forecast table (\fB1\fB to \fB5\fB);
-\fB0\fB hides the table. Default: \fB3\fB.
+\fB0\fB hides the table. The API's 120-hour window typically yields 4
+complete days, so larger values may show fewer. Default: \fB3\fB.
 .TP
 .B forecast-step
 Hours between forecast table rows (\fB3\fB or \fB6\fB); \fB6\fB shows every

@@ -10,8 +10,12 @@ last update time) plus a
 5-day forecast. It loops on its own, refreshing the data every hour, configurable via `--interval`.
 
 The forecast covers up to 5 days, each day listing 3-hour blocks with
-the temperature and icon; the first block is the first API grid point after local
-midnight. The nearest upcoming block is shown in bold.
+the temperature and icon; the nearest upcoming block is shown in bold.
+Blocks are OpenWeatherMap's fixed 3-hour grid points (00:00, 03:00, ...
+21:00 UTC), shown in local time, so a day's first row is not necessarily
+midnight (01:00 in CET, for example). Only complete 8-block days are
+listed: the current day drops out as soon as its first block has passed,
+and the API's 120-hour window typically yields 4 complete days.
 
 ![owmbar in Waybar with tooltip](img/owmbar.png)
 
@@ -66,7 +70,7 @@ and used as a fallback when the IP lookup is unavailable.
 | `timeout`    | `15`      | Network timeout in seconds for DNS resolution, connect and read/write (max 86400) |
 | `forecast-date-format` | `%a %d/%m` | Format of the forecast day header (strftime) |
 | `last-updated-format`  | —         | Format of the "last updated" timestamp (strftime); empty = default (`dd/mm hh:mm` in 24h mode, `dd/mm h:mm AM/PM` in 12h mode) |
-| `forecast-days`  | `3`       | Number of days shown in the tooltip forecast table (`0` hides it, 1–5) |
+| `forecast-days`  | `3`       | Number of days shown in the tooltip forecast table (`0` hides it, 1–5; the API window typically yields 4 complete days) |
 | `forecast-step`  | `3`       | Hours between forecast table rows (`3` or `6`); `6` shows every other 3-hour block |
 | `rain-chance`    | `auto`    | `auto` (show if chance is above 0%) or `always`; show rain chance in all forecast cells |
 | `forecast-fields` | (none)   | Comma-separated per-block metrics appended to each forecast cell (e.g. `wind,gust,feels-like,humidity`), in the listed order; widens the table |
