@@ -126,7 +126,7 @@ static void test_load_config(void)
         return;
     }
     fputs("api_key=abc123\nunits=fahrenheit\ninterval=300\ntimeout=30\nlocation=manual\n"
-          "lat=40.7128\nlon=-74.0060\n", f);
+          "lat=40.7128\nlon=-74.0060\nforecast-fields=wind,humidity\n", f);
     fclose(f);
 
     struct config cfg = {0};
@@ -137,6 +137,9 @@ static void test_load_config(void)
     CHECK(cfg.timeout_s == 30);
     CHECK(cfg.location_ip == 0);
     CHECK(is_number(cfg.lat) && is_number(cfg.lon));
+    CHECK(cfg.forecast_nfields == 2);
+    CHECK(cfg.forecast_fields[0] == FORECAST_WIND);
+    CHECK(cfg.forecast_fields[1] == FORECAST_HUMIDITY);
 
     /* An over-long line is consumed in full; its tail must not be reparsed
      * as a fresh key=value line. */
@@ -951,6 +954,64 @@ static void test_forecast_table(void)
         line = strtok(NULL, "\n");
     }
     CHECK(nlines == 10); /* header + one row per 3-hour step + high/low */
+}
+
+/* With forecast-fields selected, each cell must carry the chosen per-block
+ * metrics after the precipitation, in the listed order and format. */
+static void test_forecast_table_fields(void)
+{
+    struct day_forecast days[1];
+    memset(days, 0, sizeof *days);
+    struct tm t;
+    memset(&t, 0, sizeof t);
+    t.tm_year = 2026 - 1900;
+    t.tm_mon = 11; /* December */
+    t.tm_mday = 1;
+    t.tm_hour = 1;
+    time_t ts = mktime(&t);
+    localtime_r(&ts, &days[0].tmt);
+    days[0].nblocks = 1;
+    days[0].ok_tmax = days[0].ok_tmin = 0; /* no H/L row */
+    struct forecast_block *blk = &days[0].blocks[0];
+    blk->temp = 3.0;
+    blk->pop = 0.5;
+    blk->wind = 7.4;
+    blk->gust = 13.8;
+    blk->feels_like = -3.0;
+    blk->humidity = 97.0;
+    snprintf(blk->icon, sizeof blk->icon, "%s", "01d");
+    blk->tmt.tm_hour = 1;
+
+    struct config cfg = {0};
+    strcpy(cfg.forecast_date_format, "%a %d/%m");
+    CHECK(parse_forecast_fields("wind,gust,feels-like,humidity",
+                                cfg.forecast_fields, &cfg.forecast_nfields,
+                                NULL, 0) == 0);
+
+    struct weather w = {0};
+    w.unit = "°C";
+
+    char tip[4096];
+    append_forecast_table(tip, sizeof tip, 0, days, 1, 1, &cfg, &w);
+    tip[sizeof tip - 1] = '\0';
+
+    /* Each metric's formatted value must appear, in the listed order. */
+    const char *p_wind = strstr(tip, "7.4");
+    const char *p_gust = strstr(tip, "13.8");
+    const char *p_feels = strstr(tip, "-3°C");
+    const char *p_hum = strstr(tip, "97%");
+    CHECK(p_wind != NULL && p_gust != NULL && p_feels != NULL && p_hum != NULL);
+    if (p_wind && p_gust && p_feels && p_hum)
+        CHECK(p_wind < p_gust && p_gust < p_feels && p_feels < p_hum);
+
+    /* With no fields selected the cell must not carry the metrics. */
+    struct config cfg0 = {0};
+    strcpy(cfg0.forecast_date_format, "%a %d/%m");
+    char tip0[4096];
+    append_forecast_table(tip0, sizeof tip0, 0, days, 1, 1, &cfg0, &w);
+    tip0[sizeof tip0 - 1] = '\0';
+    CHECK(strstr(tip0, "7.4") == NULL);
+    CHECK(strstr(tip0, "97%") == NULL);
 }
 
 static void test_tooltip_precipitation(void)
@@ -1974,6 +2035,39 @@ static void test_parse_tooltip_order(void)
     CHECK(nfields == 1 && order[0] == TOOLTIP_PRECIP_NOW);
 }
 
+static void test_parse_forecast_fields(void)
+{
+    int order[FORECAST_NFIELDS];
+    int nfields;
+    char bad[32];
+
+    /* Simple list, order preserved. */
+    CHECK(parse_forecast_fields("wind,gust", order, &nfields, NULL, 0) == 0);
+    CHECK(nfields == 2 && order[0] == FORECAST_WIND && order[1] == FORECAST_GUST);
+
+    /* All four fields parse to their enum indices. */
+    CHECK(parse_forecast_fields("wind,gust,feels-like,humidity", order,
+                                &nfields, NULL, 0) == 0);
+    CHECK(nfields == 4 && order[0] == FORECAST_WIND && order[1] == FORECAST_GUST &&
+          order[2] == FORECAST_FEELS_LIKE && order[3] == FORECAST_HUMIDITY);
+
+    /* Unknown field -> error, and the offending field is reported. */
+    CHECK(parse_forecast_fields("bogus", order, &nfields, bad, sizeof bad) == -1);
+    CHECK(strcmp(bad, "bogus") == 0);
+
+    /* Duplicates are dropped. */
+    CHECK(parse_forecast_fields("wind,wind", order, &nfields, NULL, 0) == 0);
+    CHECK(nfields == 1 && order[0] == FORECAST_WIND);
+
+    /* Empty string -> no fields, success. */
+    CHECK(parse_forecast_fields("", order, &nfields, NULL, 0) == 0);
+    CHECK(nfields == 0);
+
+    /* Order is preserved as listed. */
+    CHECK(parse_forecast_fields("humidity,wind", order, &nfields, NULL, 0) == 0);
+    CHECK(nfields == 2 && order[0] == FORECAST_HUMIDITY && order[1] == FORECAST_WIND);
+}
+
 static void test_ensure_config(void)
 {
     const char *path = "/tmp/owmbar-test-cfgdir/config";
@@ -2047,6 +2141,7 @@ int main(void)
     test_forecast_fixture();
     test_forecast_fixture_nonutc();
     test_forecast_table();
+    test_forecast_table_fields();
     test_tooltip_precipitation();
     test_iso_country_name();
     test_tooltip_label();
@@ -2062,6 +2157,7 @@ int main(void)
     test_fmt_time_hour();
     test_owm_lookup();
     test_parse_tooltip_order();
+    test_parse_forecast_fields();
     test_ensure_config();
     test_bad_values();
     test_interval_validation();

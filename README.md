@@ -68,6 +68,7 @@ and used as a fallback when the IP lookup is unavailable.
 | `last-updated-format`  | —         | Format of the "last updated" timestamp (strftime); empty = default (`dd/mm hh:mm` in 24h mode, `dd/mm h:mm AM/PM` in 12h mode) |
 | `forecast-days`  | `3`       | Number of days shown in the tooltip forecast table (`0` hides it, 1–5) |
 | `rain-chance`    | `auto`    | `auto` (show if chance is above 0%) or `always`; show rain chance in all forecast cells |
+| `forecast-fields` | (none)   | Comma-separated per-block metrics appended to each forecast cell (e.g. `wind,gust,feels-like,humidity`), in the listed order; widens the table |
 | `format`       | `%f`   | Custom one-line format using wttr.in-style placeholders (e.g. `%c %t`); empty = default temperature display |
 | `tooltip-order`  | all (in order) | Comma-separated list of tooltip fields in display order (e.g. `wind,humidity,pressure,precipitation`); unlisted fields are hidden; empty hides all measurement lines |
 

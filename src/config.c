@@ -24,12 +24,21 @@ static const char *tooltip_field_names[] = {
 typedef char tooltip_field_names_align_check[
     (sizeof(tooltip_field_names) / sizeof(tooltip_field_names[0])
         == TOOLTIP_NFIELDS) ? 1 : -1];
-/* Parse a comma-separated list of tooltip field names into order (at most
- * TOOLTIP_NFIELDS entries) and set *nfields; unknown tokens are skipped.
- * Returns 0 on success, -1 if any token was unknown. If bad_field is
- * non-NULL, the first unknown token is copied into it (truncated). */
-int parse_tooltip_order(const char *val, int *order, int *nfields,
-                        char *bad_field, size_t bad_sz)
+
+static const char *forecast_field_names[] = {
+    "wind", "gust", "feels-like", "humidity",
+};
+/* Same index-alignment guarantee as tooltip_field_names above. */
+typedef char forecast_field_names_align_check[
+    (sizeof(forecast_field_names) / sizeof(forecast_field_names[0])
+        == FORECAST_NFIELDS) ? 1 : -1];
+/* Parse a comma-separated list of field names (names[0..nnames-1]) into
+ * order (at most nnames entries) and set *nfields; unknown tokens are
+ * skipped. Returns 0 on success, -1 if any token was unknown. If bad_field
+ * is non-NULL, the first unknown token is copied into it (truncated). */
+static int parse_field_list(const char *val, const char *const *names,
+                            int nnames, int *order, int *nfields,
+                            char *bad_field, size_t bad_sz)
 {
     *nfields = 0;
     int bad = 0;
@@ -49,8 +58,8 @@ int parse_tooltip_order(const char *val, int *order, int *nfields,
         memcpy(name, start, len);
         name[len] = 0;
         int idx = -1;
-        for (int i = 0; i < TOOLTIP_NFIELDS; i++) {
-            if (strcmp(name, tooltip_field_names[i]) == 0) {
+        for (int i = 0; i < nnames; i++) {
+            if (strcmp(name, names[i]) == 0) {
                 idx = i;
                 break;
             }
@@ -70,6 +79,20 @@ int parse_tooltip_order(const char *val, int *order, int *nfields,
             order[(*nfields)++] = idx;
     }
     return bad ? -1 : 0;
+}
+
+int parse_tooltip_order(const char *val, int *order, int *nfields,
+                        char *bad_field, size_t bad_sz)
+{
+    return parse_field_list(val, tooltip_field_names, TOOLTIP_NFIELDS,
+                            order, nfields, bad_field, bad_sz);
+}
+
+int parse_forecast_fields(const char *val, int *order, int *nfields,
+                          char *bad_field, size_t bad_sz)
+{
+    return parse_field_list(val, forecast_field_names, FORECAST_NFIELDS,
+                            order, nfields, bad_field, bad_sz);
 }
 /* Unknown config keys already warned about (config is reloaded every refresh cycle). */
 static char warned_keys[8][64];
@@ -125,6 +148,7 @@ int load_config(const char *path, struct config *cfg)
     cfg->tooltip_nfields = TOOLTIP_NFIELDS; /* default: all fields, in order */
     for (int i = 0; i < TOOLTIP_NFIELDS; i++)
         cfg->tooltip_order[i] = i;
+    cfg->forecast_nfields = 0; /* default: no extra per-block metrics */
     snprintf(cfg->forecast_date_format, sizeof cfg->forecast_date_format,
              "%s", "%a %d/%m"); /* default: e.g. "Sat 29/11" */
     char line[512];
@@ -241,6 +265,12 @@ int load_config(const char *path, struct config *cfg)
              * listed order and unlisted fields are hidden. */
             if (parse_tooltip_order(val, cfg->tooltip_order,
                                     &cfg->tooltip_nfields, NULL, 0) != 0)
+                warn_bad_value(p, val);
+        } else if (strcmp(p, "forecast-fields") == 0) {
+            /* Comma-separated list of per-block metrics appended to the
+             * forecast table cells, in the listed order. */
+            if (parse_forecast_fields(val, cfg->forecast_fields,
+                                      &cfg->forecast_nfields, NULL, 0) != 0)
                 warn_bad_value(p, val);
         } else {
             /* The config is reloaded every refresh cycle, so warn once per

@@ -165,6 +165,22 @@ static int parse_forecast_list(const struct json_value *root,
                     if (json_obj_num(snow, "3h", &snow_mm) == 0)
                         blk->precip += snow_mm;
                 }
+                /* Optional per-block metrics shown when selected via
+                 * forecast-fields; default to 0 when the API omits them. */
+                blk->wind = 0;
+                blk->gust = 0;
+                const struct json_value *wind = json_obj_get(el, "wind");
+                if (wind && wind->type == JSON_OBJECT) {
+                    json_obj_num(wind, "speed", &blk->wind);
+                    json_obj_num(wind, "gust", &blk->gust);
+                }
+                blk->feels_like = 0;
+                blk->humidity = 0;
+                const struct json_value *mn = json_obj_get(el, "main");
+                if (mn && mn->type == JSON_OBJECT) {
+                    json_obj_num(mn, "feels_like", &blk->feels_like);
+                    json_obj_num(mn, "humidity", &blk->humidity);
+                }
                 snprintf(blk->icon, sizeof blk->icon, "%s", icon ? icon : "");
                 all[i].nblocks++;
             }

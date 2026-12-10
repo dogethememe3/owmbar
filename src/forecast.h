@@ -18,6 +18,10 @@ struct forecast_block {
     double temp;
     double pop; /* probability of precipitation (0-1) */
     double precip; /* precipitation amount (mm) */
+    double wind; /* wind speed (m/s) */
+    double gust; /* wind gust (m/s) */
+    double feels_like; /* feels-like temperature */
+    double humidity; /* relative humidity (0-100) */
     char icon[16];
 };
 

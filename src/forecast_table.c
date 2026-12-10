@@ -74,9 +74,40 @@ int append_forecast_table(char *tip, size_t tip_sz, int tl,
                     fmt_mm(blk->precip, mm, sizeof mm);
                     snprintf(precip, sizeof precip, " %smm", mm);
                 }
-                snprintf(cell[d][b], sizeof cell[d][b], "%4d%s %s%s%s",
+                /* Append the selected per-block metrics (forecast-fields),
+                 * in the listed order. */
+                char extras[48] = "";
+                size_t el = 0;
+                for (int fi = 0; fi < cfg->forecast_nfields; fi++) {
+                    int n = 0;
+                    switch (cfg->forecast_fields[fi]) {
+                    case FORECAST_WIND:
+                        n = snprintf(extras + el, sizeof extras - el,
+                                     " %.1f", blk->wind);
+                        break;
+                    case FORECAST_GUST:
+                        n = snprintf(extras + el, sizeof extras - el,
+                                     " %.1f", blk->gust);
+                        break;
+                    case FORECAST_FEELS_LIKE:
+                        n = snprintf(extras + el, sizeof extras - el,
+                                     " %d%s", round_double(blk->feels_like),
+                                     w->unit);
+                        break;
+                    case FORECAST_HUMIDITY:
+                        n = snprintf(extras + el, sizeof extras - el,
+                                     " %d%%", round_double(blk->humidity));
+                        break;
+                    default:
+                        continue;
+                    }
+                    if (n < 0 || (size_t)n >= sizeof extras - el)
+                        break; /* truncated; stop appending */
+                    el += (size_t)n;
+                }
+                snprintf(cell[d][b], sizeof cell[d][b], "%4d%s %s%s%s%s",
                          round_double(blk->temp), w->unit,
-                         owm_lookup(blk->icon)->icon, rain, precip);
+                         owm_lookup(blk->icon)->icon, rain, precip, extras);
             } else
                 cell[d][b][0] = 0;
             l = (int)utf8_charlen(cell[d][b]);

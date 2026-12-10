@@ -19,6 +19,16 @@ enum tooltip_field {
     TOOLTIP_NFIELDS
 };
 
+/* Per-block forecast metrics that can be appended to the forecast table
+ * cells via forecast-fields; default: none shown. */
+enum forecast_field {
+    FORECAST_WIND = 0,
+    FORECAST_GUST,
+    FORECAST_FEELS_LIKE,
+    FORECAST_HUMIDITY,
+    FORECAST_NFIELDS
+};
+
 struct config {
     char api_key[128];
     char lat[32];
@@ -46,12 +56,18 @@ struct config {
      * tooltip_field_names[]); unlisted fields are hidden. */
     int tooltip_order[TOOLTIP_NFIELDS];
     int tooltip_nfields;
+    /* Per-block forecast metrics appended to the table cells (indices into
+     * forecast_field_names[]); empty by default. */
+    int forecast_fields[FORECAST_NFIELDS];
+    int forecast_nfields;
 };
 
 int load_config(const char *path, struct config *cfg);
 int is_number(const char *s);
 int parse_tooltip_order(const char *val, int *order, int *nfields,
                         char *bad_field, size_t bad_sz);
+int parse_forecast_fields(const char *val, int *order, int *nfields,
+                          char *bad_field, size_t bad_sz);
 void resolve_lang(const struct config *cfg, char *out, size_t outsz);
 int ensure_config(const char *path);
 int mkdir_parents(const char *path);

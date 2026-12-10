@@ -27,7 +27,8 @@
  *        [--lat LAT] [--lon LON] [--forecast-date-format FORMAT]
  *        [--last-updated-format FORMAT] [--format FORMAT] [--plain] [--no-forecast]
  *        [--refresh] [--no-tooltip]
- *        [--tooltip-order LIST] [--rain-chance auto|always] [--once] [-h]
+ *        [--tooltip-order LIST] [--forecast-fields LIST]
+ *        [--rain-chance auto|always] [--once] [-h]
  */
 #define _POSIX_C_SOURCE 200809
 #include <dirent.h>
@@ -67,6 +68,7 @@ static void usage(void)
             "  --refresh                      signal the running instance to refresh immediately and exit\n"
             "  --no-tooltip                   do not show the tooltip\n"
             "  --tooltip-order LIST           comma-separated tooltip fields in display order (default: all)\n"
+            "  --forecast-fields LIST         comma-separated per-block metrics in the table (wind, gust, feels-like, humidity)\n"
             "  --rain-chance auto|always      always show rain chance in the forecast table\n"
             "  --once                         fetch once and exit\n"
             "  --no-errors                    do not print runtime error output\n"
@@ -156,6 +158,7 @@ int main(int argc, char **argv)
     char last_updated_format[64] = "";
     char format[128] = "";
     char tooltip_order[256] = "";
+    char forecast_fields[256] = "";
     char cli_lat[32] = "";
     char cli_lon[32] = "";
     char cli_lang[8] = "";
@@ -292,6 +295,24 @@ int main(int argc, char **argv)
                 return 1;
             }
             snprintf(tooltip_order, sizeof tooltip_order, "%s", argv[i + 1]);
+            i++;
+        } else if (!strcmp(argv[i], "--forecast-fields")) {
+            if (i + 1 >= argc)
+                return need_arg("--forecast-fields");
+            if (strlen(argv[i + 1]) >= sizeof forecast_fields) {
+                fprintf(stderr, "--forecast-fields too long\n");
+                return 1;
+            }
+            int order[FORECAST_NFIELDS];
+            int nfields = 0;
+            char bad_field[32];
+            if (parse_forecast_fields(argv[i + 1], order, &nfields,
+                                      bad_field, sizeof bad_field) != 0) {
+                fprintf(stderr, "--forecast-fields has unknown field %s\n",
+                        bad_field);
+                return 1;
+            }
+            snprintf(forecast_fields, sizeof forecast_fields, "%s", argv[i + 1]);
             i++;
         } else if (!strcmp(argv[i], "--lat")) {
             if (i + 1 >= argc)
@@ -442,6 +463,9 @@ int main(int argc, char **argv)
             if (tooltip_order[0])
                 parse_tooltip_order(tooltip_order, cfg.tooltip_order,
                                     &cfg.tooltip_nfields, NULL, 0);
+            if (forecast_fields[0])
+                parse_forecast_fields(forecast_fields, cfg.forecast_fields,
+                                      &cfg.forecast_nfields, NULL, 0);
             do_fetch(&cfg, eff_fahrenheit, eff_use24);
         }
         if (once)
