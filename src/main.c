@@ -337,6 +337,11 @@ int main(int argc, char **argv)
         return 1;
     }
 
+    if ((cli_lat[0] != '\0') != (cli_lon[0] != '\0')) {
+        fprintf(stderr, "owmbar: --lat and --lon must be given together\n");
+        return 1;
+    }
+
     if (refresh_forecast && !once) {
         /* Signal the running instance to refetch immediately and exit */
         if (signal_running_owmbar() != 0) {
@@ -388,11 +393,9 @@ int main(int argc, char **argv)
         else if (!cfg.have_key)
             reason = "missing api_key in config file";
         else {
-            int cli_lat_set = cli_lat[0] != '\0';
-            int cli_lon_set = cli_lon[0] != '\0';
-            if (cli_lat_set != cli_lon_set)
-                reason = "--lat and --lon must be given together";
-            else if (cli_lat_set) {
+            /* --lat/--lon pairing is validated at parse time, so a set
+             * cli_lat implies a set cli_lon here. */
+            if (cli_lat[0] != '\0') {
                 snprintf(cfg.lat, sizeof cfg.lat, "%s", cli_lat);
                 snprintf(cfg.lon, sizeof cfg.lon, "%s", cli_lon);
                 cfg.have_lat = cfg.have_lon = 1;
