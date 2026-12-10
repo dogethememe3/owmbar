@@ -15,6 +15,7 @@ enum tooltip_field {
     TOOLTIP_SUNRISE,
     TOOLTIP_SUNSET,
     TOOLTIP_PRECIP, /* today's total precipitation (from the forecast) */
+    TOOLTIP_PRECIP_NOW, /* precipitation in the last hour (current weather) */
     TOOLTIP_NFIELDS
 };
 

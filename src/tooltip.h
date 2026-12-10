@@ -11,8 +11,9 @@ struct weather {
     double temp, feels, humidity, wind, pressure, visibility, deg, sunrise, sunset;
     double clouds; /* cloud cover (%) */
     double gust; /* wind gusts (same unit as wind) */
+    double precip_now; /* precipitation in the last hour (mm) */
     double tmax, tmin; /* today's high/low temperature */
-    int ok_hum, ok_wind, ok_pres, ok_vis, ok_deg, ok_clouds, ok_tmax, ok_tmin, ok_gust;
+    int ok_hum, ok_wind, ok_pres, ok_vis, ok_deg, ok_clouds, ok_tmax, ok_tmin, ok_gust, ok_precip_now;
     char icon[16];
     char desc[128];
     char name[64];

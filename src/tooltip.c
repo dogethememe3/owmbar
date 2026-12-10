@@ -20,47 +20,47 @@ static const struct tooltip_lang {
 } tooltip_labels[] = {
     {"de", {"Wind:", "Luftfeuchtigkeit:", "Luftdruck:", "Sichtweite:",
             "Bewölkung:", "Hoch/Tief:", "Sonnenaufgang:", "Sonnenuntergang:",
-            "Niederschlag:"},
+            "Niederschlag:", "Niederschlag (1h):"},
      "Letzte Aktualisierung:"},
     {"pl", {"Wiatr:", "Wilgotność:", "Ciśnienie:", "Widoczność:",
             "Przykrycie chmurami:", "Maks./Min.", "Wschód", "Zachód",
-            "Opad:"},
+            "Opad:", "Opad (1h):"},
      "Ostatnia aktualizacja:"},
     {"fr", {"Vent:", "Humidité:", "Pression:", "Visibilité:",
             "Nuages:", "Max/Min:", "Lever du soleil:", "Coucher du soleil:",
-            "Précipitations:"},
+            "Précipitations:", "Précipitations (1h):"},
      "Dernière mise à jour:"},
     {"ru", {"Ветер:", "Влажность:", "Давление:", "Видимость:",
             "Облачность:", "Макс/Мин.", "Восход:", "Заход:",
-            "Осадки:"},
+            "Осадки:", "Осадки (1h):"},
      "Последнее обновление:"},
     {"uk", {"Вітер:", "Вологість:", "Тиск:", "Видимість:",
             "Хмари:", "Макс/Мін.", "Схід:", "Захід:",
-            "Опади:"},
+            "Опади:", "Опади (1h):"},
      "Останнє оновлення:"},
     {"cs", {"Vět:", "Vlhkost:", "Tlak:", "Viditelnost:",
             "Obloha:", "Max/Min.", "Východ:", "Západ:",
-            "Úpluv:"},
+            "Úpluv:", "Úpluv (1h):"},
      "Poslední aktualizace:"},
     {"sk", {"Vetr:", "Vlhkosť:", "Tlak:", "Viditeľnosť:",
             "Obloha:", "Max/Min.", "Východ:", "Západ:",
-            "Úpluv:"},
+            "Úpluv:", "Úpluv (1h):"},
      "Posledná aktualizácia:"},
     {"hu", {"Szél:", "Páratartalom:", "Légnyomás:", "Láthatóság:",
             "Felhőzet:", "Max/Min.", "Napkelte", "Napnyugta",
-            "Csapadék:"},
+            "Csapadék:", "Csapadék (1h):"},
      "Frissítve:"},
     {"it", {"Vento:", "Umidità:", "Pressione:", "Visibilità:",
             "Nuvolosità:", "Max/Min.", "Alba:", "Tramonto:",
-            "Precipitazioni:"},
+            "Precipitazioni:", "Precipitazioni (1h):"},
      "Ultimo aggiornamento:"},
     {"es", {"Viento:", "Humedad:", "Presión:", "Visibilidad:",
             "Nubosidad:", "Máx/Mín.", "Amanecer:", "Atardecer:",
-            "Precipitación:"},
+            "Precipitación:", "Precipitación (1h):"},
      "Última actualización:"},
     {"nl", {"Wind:", "Luchtvochtigheid:", "Luchtdruk:", "Zichtbaarheid:",
             "Bewolking:", "Hoog/Laag:", "Zonopgang:", "Zonsondergang:",
-            "Neerslag:"},
+            "Neerslag:", "Neerslag (1h):"},
      "Laatste update:"},
 };
 
@@ -81,7 +81,7 @@ const char *tooltip_label(const char *lang, int field)
 {
     static const char *const en[TOOLTIP_NFIELDS] = {
         "Wind:", "Humidity:", "Pressure:", "Visibility:", "Cloud cover:",
-        "High/Low:", "Sunrise:", "Sunset:", "Precipitation:"
+        "High/Low:", "Sunrise:", "Sunset:", "Precipitation:", "Precipitation (1h):"
     };
     if (field < 0 || field >= TOOLTIP_NFIELDS)
         return "";
@@ -231,6 +231,15 @@ void build_tooltip(const struct config *cfg, int fahrenheit, int use24,
                 tl = append(tip, tip_sz, tl, " mm\n");
             }
             break;
+        case TOOLTIP_PRECIP_NOW:
+            if (w->ok_precip_now && w->precip_now > 0) {
+                tl = append(tip, tip_sz, tl, tooltip_label(lang, TOOLTIP_PRECIP_NOW));
+                tl = append(tip, tip_sz, tl, " ");
+                fmt_mm(w->precip_now, tbuf, sizeof tbuf);
+                tl = append(tip, tip_sz, tl, tbuf);
+                tl = append(tip, tip_sz, tl, " mm\n");
+            }
+            break;
         default:
             break;
         }
@@ -327,6 +336,13 @@ void render_text(const struct config *cfg, int use24, const struct weather *w,
                     }
                     break;
                 }
+                case 'q':
+                    if (w->ok_precip_now && w->precip_now > 0) {
+                        char qbuf[16];
+                        fmt_mm(w->precip_now, qbuf, sizeof qbuf);
+                        FMT_APPEND("%s mm", qbuf);
+                    }
+                    break;
                 case 'r':
                     /* Show the chance when forecast data is present (a dry
                      * forecast renders 0%); otherwise render N/A. */

@@ -16,7 +16,7 @@
 static const char *tooltip_field_names[] = {
     "wind", "humidity", "pressure", "visibility",
     "cloud-cover", "high-low", "sunrise", "sunset",
-    "precipitation",
+    "precipitation", "precip-now",
 };
 /* The names array must stay index-aligned with enum tooltip_field:
  * parse_tooltip_order iterates TOOLTIP_NFIELDS entries, so a mismatch

@@ -963,6 +963,19 @@ static void test_tooltip_precipitation(void)
     build_tooltip(&cfg, 0, 1, "52.5", "13.4", &w, tip, sizeof tip);
     CHECK(strstr(tip, "Precipitation: 4 mm") != NULL);
 
+    /* The current-weather precipitation field (last hour) renders when set. */
+    w.ok_precip_now = 1;
+    w.precip_now = 0.34;
+    build_tooltip(&cfg, 0, 1, "52.5", "13.4", &w, tip, sizeof tip);
+    CHECK(strstr(tip, "Precipitation (1h): 0.3 mm") != NULL);
+
+    /* A reported zero is hidden like a missing value. */
+    w.precip_now = 0;
+    build_tooltip(&cfg, 0, 1, "52.5", "13.4", &w, tip, sizeof tip);
+    CHECK(strstr(tip, "Precipitation (1h)") == NULL);
+    w.ok_precip_now = 0;
+    w.precip_now = 0;
+
     /* A custom last-updated-format is used in the tooltip. */
     strcpy(cfg.last_updated_format, "%d.%m.%Y %H:%M");
     build_tooltip(&cfg, 0, 1, "52.5", "13.4", &w, tip, sizeof tip);
@@ -1262,6 +1275,9 @@ static void test_tooltip_label(void)
     CHECK(strcmp(tooltip_label("en", TOOLTIP_PRECIP), "Precipitation:") == 0);
     CHECK(strcmp(tooltip_label("de", TOOLTIP_PRECIP), "Niederschlag:") == 0);
     CHECK(strcmp(tooltip_label("pl", TOOLTIP_PRECIP), "Opad:") == 0);
+    CHECK(strcmp(tooltip_label("en", TOOLTIP_PRECIP_NOW), "Precipitation (1h):") == 0);
+    CHECK(strcmp(tooltip_label("de", TOOLTIP_PRECIP_NOW), "Niederschlag (1h):") == 0);
+    CHECK(strcmp(tooltip_label("pl", TOOLTIP_PRECIP_NOW), "Opad (1h):") == 0);
     /* Out-of-range fields return an empty string. */
     CHECK(strcmp(tooltip_label("en", TOOLTIP_NFIELDS), "") == 0);
     CHECK(strcmp(tooltip_label("en", -1), "") == 0);
@@ -1341,6 +1357,60 @@ static void test_fmt_wind(void)
     char tiny[8];
     fmt_wind(&w, tiny, sizeof tiny);
     CHECK(strcmp(tiny, "3.2 m/s") == 0);
+}
+
+static void test_parse_precip_now(void)
+{
+    struct weather w = {0};
+    struct json_value *v = NULL;
+
+    /* Rain only. */
+    CHECK(json_parse("{\"rain\":{\"1h\":0.25}}", 20, &v) == 0);
+    parse_precip_now(v, &w);
+    CHECK(w.ok_precip_now == 1 && w.precip_now == 0.25);
+    json_free(v);
+    v = NULL;
+
+    /* Snow only. */
+    CHECK(json_parse("{\"snow\":{\"1h\":0.125}}", 21, &v) == 0);
+    parse_precip_now(v, &w);
+    CHECK(w.ok_precip_now == 1 && w.precip_now == 0.125);
+    json_free(v);
+    v = NULL;
+
+    /* Both: summed (0.25 + 0.125 = 0.375, exact in binary). */
+    CHECK(json_parse("{\"rain\":{\"1h\":0.25},\"snow\":{\"1h\":0.125}}", 40, &v) == 0);
+    parse_precip_now(v, &w);
+    CHECK(w.ok_precip_now == 1 && w.precip_now == 0.375);
+    json_free(v);
+    v = NULL;
+
+    /* Dry: no rain/snow objects at all. */
+    CHECK(json_parse("{}", 2, &v) == 0);
+    parse_precip_now(v, &w);
+    CHECK(w.ok_precip_now == 0 && w.precip_now == 0);
+    json_free(v);
+    v = NULL;
+
+    /* A rain object without a 1h key (e.g. only 3h) does not count. */
+    CHECK(json_parse("{\"rain\":{\"3h\":1.5}}", 19, &v) == 0);
+    parse_precip_now(v, &w);
+    CHECK(w.ok_precip_now == 0 && w.precip_now == 0);
+    json_free(v);
+    v = NULL;
+
+    /* A non-object rain value is ignored. */
+    CHECK(json_parse("{\"rain\":5}", 10, &v) == 0);
+    parse_precip_now(v, &w);
+    CHECK(w.ok_precip_now == 0 && w.precip_now == 0);
+    json_free(v);
+    v = NULL;
+
+    /* A reported zero still marks the field present; renderers hide it. */
+    CHECK(json_parse("{\"rain\":{\"1h\":0}}", 17, &v) == 0);
+    parse_precip_now(v, &w);
+    CHECK(w.ok_precip_now == 1 && w.precip_now == 0);
+    json_free(v);
 }
 
 static void test_render_text(void)
@@ -1523,6 +1593,25 @@ static void test_render_text(void)
     /* Reset so other tests see a clean state. */
     nearest_pop = 0.0;
     nearest_pop_have = 0;
+
+    /* %q: precipitation in the last hour (current weather). */
+    w.ok_precip_now = 1;
+    w.precip_now = 0.34;
+    strcpy(cfg.format, "%q");
+    render_text(&cfg, 1, &w, text, sizeof text);
+    CHECK(strcmp(text, "0.3 mm") == 0);
+
+    /* No precipitation in the last hour -> empty. */
+    w.ok_precip_now = 0;
+    w.precip_now = 0;
+    render_text(&cfg, 1, &w, text, sizeof text);
+    CHECK(text[0] == 0);
+
+    /* A reported zero renders empty too. */
+    w.ok_precip_now = 1;
+    w.precip_now = 0;
+    render_text(&cfg, 1, &w, text, sizeof text);
+    CHECK(text[0] == 0);
 
     /* Missing values are skipped. */
     struct weather w2 = w;
@@ -1827,6 +1916,10 @@ static void test_parse_tooltip_order(void)
     /* Order is preserved as listed. */
     CHECK(parse_tooltip_order("sunset,wind", order, &nfields) == 0);
     CHECK(nfields == 2 && order[0] == TOOLTIP_SUNSET && order[1] == TOOLTIP_WIND);
+
+    /* The precip-now field is parsed by name. */
+    CHECK(parse_tooltip_order("precip-now", order, &nfields) == 0);
+    CHECK(nfields == 1 && order[0] == TOOLTIP_PRECIP_NOW);
 }
 
 static void test_ensure_config(void)
@@ -1907,6 +2000,7 @@ int main(void)
     test_sleep_seconds();
     test_dechunk();
     test_fmt_wind();
+    test_parse_precip_now();
     test_render_text();
     test_json_escape();
     test_build_query();

@@ -103,6 +103,7 @@ missing data renders empty. Empty value = default temperature display.
 | `%k`        | Cloud cover percentage (e.g. `75%`) |
 | `%m`        | Today's high/low temperature (e.g. `18°C / 14°C`) |
 | `%p`        | Today's total precipitation in mm (e.g. `4 mm`) |
+| `%q`        | Precipitation in the last hour in mm (e.g. `0.3 mm`) |
 | `%r`        | Rain chance for the next 3 hours (e.g. `40%`; `N/A` when there is no forecast data) |
 | `%u`        | Last update date and time (e.g. `14/11 14:35`) |
 

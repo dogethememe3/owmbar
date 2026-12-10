@@ -102,6 +102,30 @@ static void fmt_wind(const struct weather *w, char *buf, size_t n)
         snprintf(buf + len, n - (size_t)len, ", gusts %.1f %s", w->gust, w->wind_unit);
 }
 
+/* Precipitation in the last hour (mm): rain.1h + snow.1h, either of which
+ * the API omits when dry. */
+static void parse_precip_now(const struct json_value *root, struct weather *w)
+{
+    w->precip_now = 0;
+    w->ok_precip_now = 0;
+    const struct json_value *rain = json_obj_get(root, "rain");
+    if (rain && rain->type == JSON_OBJECT) {
+        double r;
+        if (json_obj_num(rain, "1h", &r) == 0) {
+            w->precip_now += r;
+            w->ok_precip_now = 1;
+        }
+    }
+    const struct json_value *snow = json_obj_get(root, "snow");
+    if (snow && snow->type == JSON_OBJECT) {
+        double s;
+        if (json_obj_num(snow, "1h", &s) == 0) {
+            w->precip_now += s;
+            w->ok_precip_now = 1;
+        }
+    }
+}
+
 /* Fetch from the API and print one line of JSON (success or error). */
 void do_fetch(const struct config *cfg, int fahrenheit, int use24)
 {
@@ -183,6 +207,7 @@ void do_fetch(const struct config *cfg, int fahrenheit, int use24)
     w.ok_clouds = json_obj_num(json_obj_get(root, "clouds"), "all", &w.clouds) == 0;
     w.ok_tmax = json_obj_num(main, "temp_max", &w.tmax) == 0;
     w.ok_tmin = json_obj_num(main, "temp_min", &w.tmin) == 0;
+    parse_precip_now(root, &w);
     /* Sunrise/sunset are Unix timestamps; reject out-of-range values so the
      * (time_t) casts in the renderers are always defined. */
     if (json_obj_num(sys, "sunrise", &w.sunrise) != 0 ||
