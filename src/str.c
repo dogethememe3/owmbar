@@ -52,6 +52,30 @@ void pad_left(char *out, size_t n, const char *s, int w)
     out[bytes + pad] = 0;
 }
 
+/* Right-align s in out, space-padded on the left to width w (bounded by n
+ * bytes); the mirror image of pad_left. */
+void pad_right(char *out, size_t n, const char *s, int w)
+{
+    if (n == 0)
+        return;
+    size_t bytes = strlen(s);
+    if (bytes > n - 1)
+        bytes = n - 1;
+    size_t chars = utf8_charlen(s);
+    size_t total = (size_t)w;
+    if (chars > total)
+        chars = total;
+    if (total > n - 1)
+        total = n - 1;
+    size_t pad = (total > chars) ? total - chars : 0;
+    if (pad + bytes > n - 1)
+        pad = n - 1 - bytes;
+    for (size_t i = 0; i < pad; i++)
+        out[i] = ' ';
+    memcpy(out + pad, s, bytes);
+    out[pad + bytes] = 0;
+}
+
 /* Return the value of a hex digit, or -1 if not a hex digit. */
 int hexval(int c)
 {

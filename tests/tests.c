@@ -432,6 +432,19 @@ static void test_pad_left(void)
     CHECK(strcmp(buf, "hel") == 0);
 }
 
+static void test_pad_right(void)
+{
+    char buf[16];
+    pad_right(buf, sizeof buf, "ab", 5);
+    CHECK(strcmp(buf, "   ab") == 0);
+    pad_right(buf, sizeof buf, "hello", 3);
+    CHECK(strcmp(buf, "hello") == 0);
+    pad_right(buf, 4, "hello", 3);
+    CHECK(strcmp(buf, "hel") == 0);
+    pad_right(buf, 0, "ab", 5); /* no-op on an empty buffer */
+    CHECK(strcmp(buf, "hel") == 0);
+}
+
 static void test_fmt_unix(void)
 {
     setenv("TZ", "UTC", 1);
@@ -1217,13 +1230,13 @@ static void test_tooltip_precipitation(void)
 
     char tip[4096];
     build_tooltip(&cfg, 0, 1, "52.5", "13.4", &w, tip, sizeof tip);
-    CHECK(strstr(tip, "Precipitation: 4 mm") != NULL);
+    CHECK(strstr(tip, "Precipitation: <b>4 mm</b>") != NULL);
 
     /* The current-weather precipitation field (last hour) renders when set. */
     w.ok_precip_now = 1;
     w.precip_now = 0.34;
     build_tooltip(&cfg, 0, 1, "52.5", "13.4", &w, tip, sizeof tip);
-    CHECK(strstr(tip, "Precipitation (1h): 0.3 mm") != NULL);
+    CHECK(strstr(tip, "Precipitation (1h): <b>0.3 mm</b>") != NULL);
 
     /* A reported zero is hidden like a missing value. */
     w.precip_now = 0;
@@ -1269,6 +1282,45 @@ static void test_tooltip_precipitation(void)
     cached_fahrenheit = -1;
     cached_lat[0] = '\0';
     cached_lon[0] = '\0';
+}
+
+static void test_tooltip_alignment(void)
+{
+    struct config cfg = {0};
+    cfg.no_forecast = 1;
+    cfg.have_lang = 1;
+    strcpy(cfg.lang, "en");
+    cfg.tooltip_nfields = TOOLTIP_NFIELDS;
+    for (int i = 0; i < TOOLTIP_NFIELDS; i++)
+        cfg.tooltip_order[i] = i;
+
+    struct weather w = {0};
+    w.unit = "°C";
+    snprintf(w.desc, sizeof w.desc, "%s", "clear sky");
+    w.ok_wind = 1;
+    w.wind = 5.0;
+    snprintf(w.wb, sizeof w.wb, "%s", "5 m/s");
+    w.ok_hum = 1;
+    w.humidity = 80;
+    snprintf(w.hbuf, sizeof w.hbuf, "%s", "80");
+    w.sunrise = 1700000000;
+
+    char tip[4096];
+    build_tooltip(&cfg, 0, 1, "52.5", "13.4", &w, tip, sizeof tip);
+    /* The widest rendered label is "Humidity:" (9 chars); shorter labels
+     * are right-aligned to that column, values are bold, and the block is
+     * monospace, separated from the header by a blank line. */
+    CHECK(strstr(tip, "    Wind: <b>5 m/s</b>") != NULL);
+    CHECK(strstr(tip, "Humidity: <b>80%</b>") != NULL);
+    CHECK(strstr(tip, " Sunrise: <b>") != NULL);
+    CHECK(strstr(tip, "</b>\n\n<span font_family='monospace'>") != NULL);
+
+    /* With no field rendered there is no block and no separator: the
+     * footer follows the header directly. */
+    cfg.tooltip_nfields = 0;
+    build_tooltip(&cfg, 0, 1, "52.5", "13.4", &w, tip, sizeof tip);
+    CHECK(strstr(tip, "<span") == NULL);
+    CHECK(strstr(tip, "</b>\nLast updated:") != NULL);
 }
 
 static void *raise_sigusr1_to_main(void *arg)
@@ -2294,6 +2346,7 @@ int main(void)
     test_truncated_values();
     test_tooltip_order();
     test_pad_left();
+    test_pad_right();
     test_fmt_unix();
     test_forecast_cache();
     test_forecast_parse();
@@ -2304,6 +2357,7 @@ int main(void)
     test_forecast_table_step();
     test_forecast_table_highlight();
     test_tooltip_precipitation();
+    test_tooltip_alignment();
     test_iso_country_name();
     test_tooltip_label();
     test_sleep_seconds();

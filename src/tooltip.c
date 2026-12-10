@@ -96,6 +96,37 @@ const char *tooltip_last_updated(const char *lang)
     const struct tooltip_lang *l = tooltip_lang_find(lang);
     return l ? l->last_updated : "Last updated:";
 }
+/* Whether a tooltip field has data worth rendering; the width pre-pass and
+ * the render loop both consult this so they agree on which lines appear. */
+static int field_shown(int field, const struct weather *w,
+                       int have_precip_today, double precip_today)
+{
+    switch (field) {
+    case TOOLTIP_WIND:
+        return w->ok_wind && w->wind > 0;
+    case TOOLTIP_HUMIDITY:
+        return w->ok_hum && w->humidity >= 0 && w->humidity <= 100;
+    case TOOLTIP_PRESSURE:
+        return w->ok_pres && w->pressure > 0;
+    case TOOLTIP_VISIBILITY:
+        return w->ok_vis && w->visibility > 0;
+    case TOOLTIP_CLOUD_COVER:
+        return w->ok_clouds && w->clouds >= 0 && w->clouds <= 100;
+    case TOOLTIP_HIGH_LOW:
+        return w->ok_tmax && w->ok_tmin;
+    case TOOLTIP_SUNRISE:
+        return w->sunrise > 0;
+    case TOOLTIP_SUNSET:
+        return w->sunset > 0;
+    case TOOLTIP_PRECIP:
+        return have_precip_today && precip_today > 0;
+    case TOOLTIP_PRECIP_NOW:
+        return w->ok_precip_now && w->precip_now > 0;
+    default:
+        return 0;
+    }
+}
+
 /* Build the tooltip (description, measurements, last updated and forecast
  * table). No-op when the tooltip is disabled or in plain mode. */
 void build_tooltip(const struct config *cfg, int fahrenheit, int use24,
@@ -154,99 +185,83 @@ void build_tooltip(const struct config *cfg, int fahrenheit, int use24,
     int have_precip_today = 0;
     double precip_today = forecast_precip_today(days, ndays, &have_precip_today);
 
+    /* Measurement fields render as an aligned two-column block: labels
+     * right-aligned to the width of the widest rendered label, values bold,
+     * all in a monospace span so the columns line up with the forecast
+     * table below. */
+    int width = 0;
     for (int i = 0; i < cfg->tooltip_nfields; i++) {
-        switch (cfg->tooltip_order[i]) {
-        case TOOLTIP_WIND:
-            if (w->ok_wind && w->wind > 0) {
-                tl = append(tip, tip_sz, tl, tooltip_label(lang, TOOLTIP_WIND));
-                tl = append(tip, tip_sz, tl, " ");
+        int field = cfg->tooltip_order[i];
+        if (!field_shown(field, w, have_precip_today, precip_today))
+            continue;
+        int l = (int)utf8_charlen(tooltip_label(lang, field));
+        if (l > width)
+            width = l;
+    }
+    if (width > 0) {
+        char pad[32];
+        tl = append(tip, tip_sz, tl, "\n");
+        tl = append(tip, tip_sz, tl, "<span font_family='monospace'>");
+        for (int i = 0; i < cfg->tooltip_nfields; i++) {
+            int field = cfg->tooltip_order[i];
+            if (!field_shown(field, w, have_precip_today, precip_today))
+                continue;
+            pad_right(pad, sizeof pad, tooltip_label(lang, field), width);
+            tl = append(tip, tip_sz, tl, pad);
+            tl = append(tip, tip_sz, tl, " <b>");
+            switch (field) {
+            case TOOLTIP_WIND:
                 tl = append(tip, tip_sz, tl, w->wb);
-                tl = append(tip, tip_sz, tl, "\n");
-            }
-            break;
-        case TOOLTIP_HUMIDITY:
-            if (w->ok_hum && w->humidity >= 0 && w->humidity <= 100) {
-                tl = append(tip, tip_sz, tl, tooltip_label(lang, TOOLTIP_HUMIDITY));
-                tl = append(tip, tip_sz, tl, " ");
+                break;
+            case TOOLTIP_HUMIDITY:
                 tl = append(tip, tip_sz, tl, w->hbuf);
-                tl = append(tip, tip_sz, tl, "%\n");
-            }
-            break;
-        case TOOLTIP_PRESSURE:
-            if (w->ok_pres && w->pressure > 0) {
-                tl = append(tip, tip_sz, tl, tooltip_label(lang, TOOLTIP_PRESSURE));
-                tl = append(tip, tip_sz, tl, " ");
+                tl = append(tip, tip_sz, tl, "%");
+                break;
+            case TOOLTIP_PRESSURE:
                 tl = append(tip, tip_sz, tl, w->pbuf);
-                tl = append(tip, tip_sz, tl, " hPa\n");
-            }
-            break;
-        case TOOLTIP_VISIBILITY:
-            if (w->ok_vis && w->visibility > 0) {
-                tl = append(tip, tip_sz, tl, tooltip_label(lang, TOOLTIP_VISIBILITY));
-                tl = append(tip, tip_sz, tl, " ");
+                tl = append(tip, tip_sz, tl, " hPa");
+                break;
+            case TOOLTIP_VISIBILITY:
                 tl = append(tip, tip_sz, tl, w->vbuf);
-                tl = append(tip, tip_sz, tl, " km\n");
-            }
-            break;
-        case TOOLTIP_CLOUD_COVER:
-            if (w->ok_clouds && w->clouds >= 0 && w->clouds <= 100) {
-                tl = append(tip, tip_sz, tl, tooltip_label(lang, TOOLTIP_CLOUD_COVER));
-                tl = append(tip, tip_sz, tl, " ");
+                tl = append(tip, tip_sz, tl, " km");
+                break;
+            case TOOLTIP_CLOUD_COVER:
                 tl = append(tip, tip_sz, tl, w->cbuf);
-                tl = append(tip, tip_sz, tl, "%\n");
-            }
-            break;
-        case TOOLTIP_HIGH_LOW:
-            if (w->ok_tmax && w->ok_tmin) {
-                tl = append(tip, tip_sz, tl, tooltip_label(lang, TOOLTIP_HIGH_LOW));
-                tl = append(tip, tip_sz, tl, " ");
+                tl = append(tip, tip_sz, tl, "%");
+                break;
+            case TOOLTIP_HIGH_LOW:
                 tl = append(tip, tip_sz, tl, w->tlbuf);
-                tl = append(tip, tip_sz, tl, "\n");
-            }
-            break;
-        case TOOLTIP_SUNRISE:
-            if (w->sunrise > 0) {
+                break;
+            case TOOLTIP_SUNRISE:
                 fmt_unix((time_t)w->sunrise, use24, tbuf, sizeof tbuf);
-                tl = append(tip, tip_sz, tl, tooltip_label(lang, TOOLTIP_SUNRISE));
-                tl = append(tip, tip_sz, tl, " ");
                 tl = append(tip, tip_sz, tl, tbuf);
-                tl = append(tip, tip_sz, tl, "\n");
-            }
-            break;
-        case TOOLTIP_SUNSET:
-            if (w->sunset > 0) {
+                break;
+            case TOOLTIP_SUNSET:
                 fmt_unix((time_t)w->sunset, use24, tbuf, sizeof tbuf);
-                tl = append(tip, tip_sz, tl, tooltip_label(lang, TOOLTIP_SUNSET));
-                tl = append(tip, tip_sz, tl, " ");
                 tl = append(tip, tip_sz, tl, tbuf);
-                tl = append(tip, tip_sz, tl, "\n");
-            }
-            break;
-        case TOOLTIP_PRECIP:
-            if (have_precip_today && precip_today > 0) {
-                tl = append(tip, tip_sz, tl, tooltip_label(lang, TOOLTIP_PRECIP));
-                tl = append(tip, tip_sz, tl, " ");
+                break;
+            case TOOLTIP_PRECIP:
                 fmt_mm(precip_today, tbuf, sizeof tbuf);
                 tl = append(tip, tip_sz, tl, tbuf);
-                tl = append(tip, tip_sz, tl, " mm\n");
-            }
-            break;
-        case TOOLTIP_PRECIP_NOW:
-            if (w->ok_precip_now && w->precip_now > 0) {
-                tl = append(tip, tip_sz, tl, tooltip_label(lang, TOOLTIP_PRECIP_NOW));
-                tl = append(tip, tip_sz, tl, " ");
+                tl = append(tip, tip_sz, tl, " mm");
+                break;
+            case TOOLTIP_PRECIP_NOW:
                 fmt_mm(w->precip_now, tbuf, sizeof tbuf);
                 tl = append(tip, tip_sz, tl, tbuf);
-                tl = append(tip, tip_sz, tl, " mm\n");
+                tl = append(tip, tip_sz, tl, " mm");
+                break;
+            default:
+                break;
             }
-            break;
-        default:
-            break;
+            tl = append(tip, tip_sz, tl, "</b>\n");
         }
+        tl = append(tip, tip_sz, tl, "</span>");
     }
 
     char nowbuf[32];
     if (fmt_now(use24, cfg->last_updated_format, nowbuf, sizeof nowbuf) >= 0) {
+        if (width > 0)
+            tl = append(tip, tip_sz, tl, "\n");
         tl = append(tip, tip_sz, tl, tooltip_last_updated(lang));
         tl = append(tip, tip_sz, tl, " ");
         tl = append(tip, tip_sz, tl, nowbuf);
