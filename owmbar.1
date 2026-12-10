@@ -15,6 +15,9 @@ owmbar \- weather display for waybar
 [\fB\-\-no-forecast\fR]
 [\fB\-\-refresh\fR]
 [\fB\-\-no-tooltip\fR]
+[\fB\-\-tooltip-order\fR LIST]
+[\fB\-\-forecast-fields\fR LIST]
+[\fB\-\-forecast-step\fR 3|6]
 [\fB\-\-once\fR]
 [\fB\-\-no-errors\fR]
 [\fB\-\-rain-chance\fR auto|always]
@@ -150,6 +153,15 @@ Comma-separated list of tooltip fields in display order (e.g. \fBwind,humidity,p
 Unlisted fields are hidden; empty hides all measurement lines.
 Default: all fields (\fBwind,humidity,pressure,visibility,cloud-cover,high-low,sunrise,sunset,precipitation\fB).
 .TP
+.B \-\-forecast-fields LIST
+Comma-separated list of per-block metrics appended to each forecast cell
+(e.g. \fBwind,gust,feels-like,humidity\fB), in the listed order; widens the
+table. Default: none.
+.TP
+.B \-\-forecast-step 3 | 6
+Hours between forecast table rows; \fB6\fB renders every other 3-hour block.
+The nearest upcoming block is shown in bold. Default: \fB3\fR.
+.TP
 .B \-\-once
 Fetch once and exit.
 .TP
@@ -238,6 +250,15 @@ strftime format of the "last updated" timestamp in the tooltip (and the
 .B forecast-days
 Number of days shown in the tooltip forecast table (\fB1\fB to \fB5\fB);
 \fB0\fB hides the table. Default: \fB3\fB.
+.TP
+.B forecast-step
+Hours between forecast table rows (\fB3\fB or \fB6\fB); \fB6\fB shows every
+other 3-hour block. Default: \fB3\fB.
+.TP
+.B forecast-fields
+Comma-separated list of per-block metrics appended to each forecast cell
+(e.g. \fBwind,gust,feels-like,humidity\fB), in the listed order; widens the
+table. Default: none.
 .TP
 .B rain-chance
 \fBauto\fB (default) or \fBalways\fB. Show rain chance in every forecast cell,

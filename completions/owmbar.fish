@@ -18,6 +18,7 @@ complete -c owmbar -s h -l help -d "Show this help"
 complete -c owmbar -l units -x -a "celsius fahrenheit" -d "Temperature units"
 complete -c owmbar -l time-format -x -a "12 24" -d "24-hour (default) or 12-hour time"
 complete -c owmbar -l rain-chance -x -a "auto always" -d "Show rain chance in forecast cells"
+complete -c owmbar -l forecast-step -x -a "3 6" -d "Hours between forecast table rows"
 
 # Options with free-text values.
 complete -c owmbar -l lang -x -d "Language for API descriptions and tooltip labels"
@@ -29,6 +30,7 @@ complete -c owmbar -l format -x -d "Custom one-line format (wttr.in-style)"
 complete -c owmbar -l lat -x -d "Latitude"
 complete -c owmbar -l lon -x -d "Longitude"
 complete -c owmbar -l tooltip-order -x -d "Comma-separated list of tooltip fields"
+complete -c owmbar -l forecast-fields -x -d "Comma-separated per-block metrics in the table"
 
 # Option with a file path.
 complete -c owmbar -s c -l config -r -F -d "Config file"

@@ -11,13 +11,13 @@ _owmbar() {
     local flags=(
         --units --time-format --lang --interval --timeout
         --config --lat --lon --forecast-date-format --last-updated-format --format
-        --rain-chance --tooltip-order
+        --rain-chance --tooltip-order --forecast-fields --forecast-step
         --no-forecast --refresh --plain --no-tooltip --once --no-errors --help
     )
     local all_flags=("${flags[@]}" -c -h)
     local value_opts=(--units --time-format --lang --interval --timeout \
         --config --lat --lon --forecast-date-format --last-updated-format --format \
-        --rain-chance --tooltip-order -c)
+        --rain-chance --tooltip-order --forecast-fields --forecast-step -c)
 
     # Is the previous word an option that expects a value?
     local prev_is_value_opt=0
@@ -53,6 +53,9 @@ _owmbar() {
                 ;;
             --rain-chance)
                 compadd auto always
+                ;;
+            --forecast-step)
+                compadd 3 6
                 ;;
             --config|-c)
                 # A bare compadd adds no matches; use the standard file
