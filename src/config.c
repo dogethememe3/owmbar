@@ -26,8 +26,10 @@ typedef char tooltip_field_names_align_check[
         == TOOLTIP_NFIELDS) ? 1 : -1];
 /* Parse a comma-separated list of tooltip field names into order (at most
  * TOOLTIP_NFIELDS entries) and set *nfields; unknown tokens are skipped.
- * Returns 0 on success, -1 if any token was unknown. */
-int parse_tooltip_order(const char *val, int *order, int *nfields)
+ * Returns 0 on success, -1 if any token was unknown. If bad_field is
+ * non-NULL, the first unknown token is copied into it (truncated). */
+int parse_tooltip_order(const char *val, int *order, int *nfields,
+                        char *bad_field, size_t bad_sz)
 {
     *nfields = 0;
     int bad = 0;
@@ -42,10 +44,8 @@ int parse_tooltip_order(const char *val, int *order, int *nfields)
             tok++;
         size_t len = (size_t)(tok - start);
         char name[32];
-        if (len >= sizeof name) {
-            bad = 1;
-            continue;
-        }
+        if (len >= sizeof name)
+            len = sizeof name - 1; /* truncate; a long token cannot match */
         memcpy(name, start, len);
         name[len] = 0;
         int idx = -1;
@@ -56,6 +56,8 @@ int parse_tooltip_order(const char *val, int *order, int *nfields)
             }
         }
         if (idx < 0) {
+            if (!bad && bad_field && bad_sz > 0)
+                snprintf(bad_field, bad_sz, "%s", name);
             bad = 1;
             continue;
         }
@@ -238,7 +240,7 @@ int load_config(const char *path, struct config *cfg)
             /* Comma-separated list of field names; fields are shown in the
              * listed order and unlisted fields are hidden. */
             if (parse_tooltip_order(val, cfg->tooltip_order,
-                                    &cfg->tooltip_nfields) != 0)
+                                    &cfg->tooltip_nfields, NULL, 0) != 0)
                 warn_bad_value(p, val);
         } else {
             /* The config is reloaded every refresh cycle, so warn once per

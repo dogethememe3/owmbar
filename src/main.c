@@ -284,9 +284,11 @@ int main(int argc, char **argv)
             }
             int order[TOOLTIP_NFIELDS];
             int nfields = 0;
-            if (parse_tooltip_order(argv[i + 1], order, &nfields) != 0) {
-                fprintf(stderr, "owmbar: --tooltip-order: unknown field in '%s'\n",
-                        argv[i + 1]);
+            char bad_field[32];
+            if (parse_tooltip_order(argv[i + 1], order, &nfields,
+                                    bad_field, sizeof bad_field) != 0) {
+                fprintf(stderr, "owmbar: --tooltip-order has unknown field %s\n",
+                        bad_field);
                 return 1;
             }
             snprintf(tooltip_order, sizeof tooltip_order, "%s", argv[i + 1]);
@@ -436,7 +438,7 @@ int main(int argc, char **argv)
                 snprintf(cfg.format, sizeof cfg.format, "%s", format);
             if (tooltip_order[0])
                 parse_tooltip_order(tooltip_order, cfg.tooltip_order,
-                                    &cfg.tooltip_nfields);
+                                    &cfg.tooltip_nfields, NULL, 0);
             do_fetch(&cfg, eff_fahrenheit, eff_use24);
         }
         if (once)

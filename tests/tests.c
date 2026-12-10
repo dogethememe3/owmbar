@@ -1893,32 +1893,44 @@ static void test_parse_tooltip_order(void)
 {
     int order[TOOLTIP_NFIELDS];
     int nfields;
+    char bad[32];
 
     /* Simple list, order preserved. */
-    CHECK(parse_tooltip_order("wind,humidity", order, &nfields) == 0);
+    CHECK(parse_tooltip_order("wind,humidity", order, &nfields, NULL, 0) == 0);
     CHECK(nfields == 2 && order[0] == TOOLTIP_WIND && order[1] == TOOLTIP_HUMIDITY);
 
-    /* Unknown field -> error. */
-    CHECK(parse_tooltip_order("bogus", order, &nfields) == -1);
+    /* Unknown field -> error, and the offending field is reported. */
+    CHECK(parse_tooltip_order("bogus", order, &nfields, bad, sizeof bad) == -1);
+    CHECK(strcmp(bad, "bogus") == 0);
+
+    /* The first unknown field is the one reported. */
+    CHECK(parse_tooltip_order("wind,nope,nada", order, &nfields, bad, sizeof bad) == -1);
+    CHECK(strcmp(bad, "nope") == 0);
+
+    /* A too-long token is truncated into the report, not silently dropped. */
+    CHECK(parse_tooltip_order(
+              "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", order, &nfields,
+              bad, sizeof bad) == -1);
+    CHECK(strlen(bad) == 31);
 
     /* Duplicates are dropped. */
-    CHECK(parse_tooltip_order("wind,wind", order, &nfields) == 0);
+    CHECK(parse_tooltip_order("wind,wind", order, &nfields, NULL, 0) == 0);
     CHECK(nfields == 1 && order[0] == TOOLTIP_WIND);
 
     /* Empty string -> no fields, success. */
-    CHECK(parse_tooltip_order("", order, &nfields) == 0);
+    CHECK(parse_tooltip_order("", order, &nfields, NULL, 0) == 0);
     CHECK(nfields == 0);
 
     /* Whitespace and stray commas are skipped. */
-    CHECK(parse_tooltip_order("  wind , , humidity  ", order, &nfields) == 0);
+    CHECK(parse_tooltip_order("  wind , , humidity  ", order, &nfields, NULL, 0) == 0);
     CHECK(nfields == 2 && order[0] == TOOLTIP_WIND && order[1] == TOOLTIP_HUMIDITY);
 
     /* Order is preserved as listed. */
-    CHECK(parse_tooltip_order("sunset,wind", order, &nfields) == 0);
+    CHECK(parse_tooltip_order("sunset,wind", order, &nfields, NULL, 0) == 0);
     CHECK(nfields == 2 && order[0] == TOOLTIP_SUNSET && order[1] == TOOLTIP_WIND);
 
     /* The precip-now field is parsed by name. */
-    CHECK(parse_tooltip_order("precip-now", order, &nfields) == 0);
+    CHECK(parse_tooltip_order("precip-now", order, &nfields, NULL, 0) == 0);
     CHECK(nfields == 1 && order[0] == TOOLTIP_PRECIP_NOW);
 }
 

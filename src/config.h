@@ -50,7 +50,8 @@ struct config {
 
 int load_config(const char *path, struct config *cfg);
 int is_number(const char *s);
-int parse_tooltip_order(const char *val, int *order, int *nfields);
+int parse_tooltip_order(const char *val, int *order, int *nfields,
+                        char *bad_field, size_t bad_sz);
 void resolve_lang(const struct config *cfg, char *out, size_t outsz);
 int ensure_config(const char *path);
 int mkdir_parents(const char *path);
