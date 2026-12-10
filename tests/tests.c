@@ -749,7 +749,8 @@ static void test_forecast_fixture(void)
 
             /* Recompute this block's precipitation from the raw entry with
              * the same timestamp: rain.3h + snow.3h, in that order. */
-            time_t ts = mktime(&blk->tmt); /* TZ=UTC: tmt is the UTC breakdown */
+            struct tm tmt = blk->tmt; /* mktime normalizes in place; work on a copy */
+            time_t ts = mktime(&tmt); /* TZ=UTC: tmt is the UTC breakdown */
             double expected = 0;
             int found = 0;
             for (size_t e = 0; e < list->nitems; e++) {
