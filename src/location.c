@@ -1,5 +1,6 @@
 #define _POSIX_C_SOURCE 200809
 #include <limits.h>
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -24,6 +25,22 @@ struct ip_provider {
                  char *lon, size_t lon_sz);
 };
 
+/* Both lat and lon are finite numbers within the valid coordinate ranges
+ * (lat in [-90,90], lon in [-180,180])? Out-of-range values are rejected so
+ * the API never receives them, matching parse_num_pair. */
+static int coords_valid(const char *lat, const char *lon)
+{
+    char *end;
+    double lat_v = strtod(lat, &end);
+    if (end == lat || *end != 0 || !isfinite(lat_v))
+        return 0;
+    double lon_v = strtod(lon, &end);
+    if (end == lon || *end != 0 || !isfinite(lon_v))
+        return 0;
+    return lat_v >= -90.0 && lat_v <= 90.0 &&
+           lon_v >= -180.0 && lon_v <= 180.0;
+}
+
 /* Parse "loc": "lat,lon" (ipinfo.io, ip-info.com). */
 static int parse_loc(const struct json_value *root, char *lat, size_t lat_sz,
                      char *lon, size_t lon_sz)
@@ -42,7 +59,7 @@ static int parse_loc(const struct json_value *root, char *lat, size_t lat_sz,
     lat[lat_len] = 0;
     memcpy(lon, comma + 1, lon_len);
     lon[lon_len] = 0;
-    return is_number(lat) && is_number(lon) ? 0 : -1;
+    return coords_valid(lat, lon) ? 0 : -1;
 }
 
 /* Parse "latitude"/"longitude" as JSON numbers. */
@@ -100,7 +117,7 @@ static int parse_hackmyip(const struct json_value *root, char *lat, size_t lat_s
         return -1;
     const char *lat_s = json_obj_str(location, "latitude");
     const char *lon_s = json_obj_str(location, "longitude");
-    if (!lat_s || !lon_s || !is_number(lat_s) || !is_number(lon_s))
+    if (!lat_s || !lon_s || !coords_valid(lat_s, lon_s))
         return -1;
     if (snprintf(lat, lat_sz, "%s", lat_s) >= (int)lat_sz)
         return -1;

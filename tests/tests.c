@@ -196,6 +196,28 @@ static void test_location_providers(void)
         v = NULL;
     }
 
+    /* ipinfo.io: out-of-range coordinates are rejected. */
+    CHECK(json_parse("{\"loc\":\"91.0,-74.0060\"}", strlen("{\"loc\":\"91.0,-74.0060\"}"), &v) == 0);
+    if (v) {
+        CHECK(parse_loc(v, lat, sizeof lat, lon, sizeof lon) != 0);
+        json_free(v);
+        v = NULL;
+    }
+    CHECK(json_parse("{\"loc\":\"40.7128,181.0\"}", strlen("{\"loc\":\"40.7128,181.0\"}"), &v) == 0);
+    if (v) {
+        CHECK(parse_loc(v, lat, sizeof lat, lon, sizeof lon) != 0);
+        json_free(v);
+        v = NULL;
+    }
+
+    /* Boundary coordinates are accepted. */
+    CHECK(json_parse("{\"loc\":\"90.0,180.0\"}", strlen("{\"loc\":\"90.0,180.0\"}"), &v) == 0);
+    if (v) {
+        CHECK(parse_loc(v, lat, sizeof lat, lon, sizeof lon) == 0);
+        json_free(v);
+        v = NULL;
+    }
+
     /* ipdata.free / openipdata.org: numeric latitude/longitude. */
     CHECK(json_parse("{\"latitude\":40.7128,\"longitude\":-74.0060}",
                      strlen("{\"latitude\":40.7128,\"longitude\":-74.0060}"), &v) == 0);
@@ -238,6 +260,15 @@ static void test_location_providers(void)
     if (v) {
         CHECK(parse_hackmyip(v, lat, sizeof lat, lon, sizeof lon) == 0);
         CHECK(strcmp(lat, "50.79646") == 0 && strcmp(lon, "19.12409") == 0);
+        json_free(v);
+        v = NULL;
+    }
+
+    /* hackmyip.com: out-of-range coordinates are rejected. */
+    CHECK(json_parse("{\"data\":{\"location\":{\"latitude\":\"999\",\"longitude\":\"19.12409\"}}}",
+                     strlen("{\"data\":{\"location\":{\"latitude\":\"999\",\"longitude\":\"19.12409\"}}}"), &v) == 0);
+    if (v) {
+        CHECK(parse_hackmyip(v, lat, sizeof lat, lon, sizeof lon) != 0);
         json_free(v);
         v = NULL;
     }
