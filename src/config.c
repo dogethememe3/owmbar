@@ -256,11 +256,15 @@ int load_config(const char *path, struct config *cfg)
     fclose(f);
     return 0;
 }
-/* Create all missing parent directories of path (root to leaf). */
+/* Create all missing parent directories of path (root to leaf). Returns -1
+ * if path does not fit in PATH_MAX; truncating it would create directories
+ * along a shortened path and then operate on the wrong file. */
 int mkdir_parents(const char *path)
 {
     char dir[PATH_MAX];
-    snprintf(dir, sizeof dir, "%s", path);
+    int n = snprintf(dir, sizeof dir, "%s", path);
+    if (n < 0 || (size_t)n >= sizeof dir)
+        return -1;
     size_t len = strlen(dir);
     for (size_t i = 1; i < len; i++) {
         if (dir[i] == '/') {

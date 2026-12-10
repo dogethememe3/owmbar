@@ -1664,12 +1664,30 @@ static void test_ensure_config(void)
     rmdir("/tmp/owmbar-test-cfgdir");
 }
 
+static void test_mkdir_parents_truncation(void)
+{
+    /* A path longer than PATH_MAX must be rejected, not silently truncated:
+     * truncation would create directories along the shortened path and then
+     * operate on a config file at the wrong location. */
+    char base[64];
+    snprintf(base, sizeof base, "/tmp/owmbar_mktest_%ld", (long)getpid());
+    rmdir(base);
+    char longpath[5200];
+    int n = snprintf(longpath, sizeof longpath, "%s/%05000d/config", base, 0);
+    CHECK(n > 0 && (size_t)n < sizeof longpath);
+    CHECK(strlen(longpath) > PATH_MAX);
+    CHECK(mkdir_parents(longpath) == -1);
+    CHECK(access(base, F_OK) != 0); /* nothing was created along the truncated path */
+    rmdir(base);
+}
+
 int main(void)
 {
     test_json_parse();
     test_is_number();
     test_load_config();
     test_location_providers();
+    test_mkdir_parents_truncation();
     test_truncated_values();
     test_tooltip_order();
     test_pad_left();
