@@ -68,17 +68,15 @@ int fmt_mm(double v, char *out, size_t n)
     return snprintf(out, n, "%d", round_double(v));
 }
 
-/* 1 if the day's blocks cover the whole day: the first block is at
- * midnight and the last block reaches at least 21:00, i.e. all 8
- * three-hour steps are present. Counting blocks alone is not robust
- * across DST transitions (a 25-hour day has 9 blocks, a 23-hour day 7). */
+/* 1 if the day's blocks cover the whole day: all 8 three-hour steps are
+ * present. The API's blocks sit on a fixed UTC 3-hour grid, so a complete
+ * local day holds exactly 8 blocks regardless of the local UTC offset — the
+ * first block lands at hour offset%3, not necessarily midnight, so requiring
+ * midnight would drop the table for most timezones. Partial first/last days,
+ * cut off by the 120h window, hold fewer blocks. */
 static int day_complete(const struct day_forecast *d)
 {
-    if (d->nblocks == 0)
-        return 0;
-    if (d->blocks[0].tmt.tm_hour != 0 || d->blocks[0].tmt.tm_min != 0)
-        return 0;
-    return d->blocks[d->nblocks - 1].tmt.tm_hour >= 21;
+    return d->nblocks == FORECAST_BLOCKS_PER_DAY;
 }
 
 /*
@@ -87,9 +85,9 @@ static int day_complete(const struct day_forecast *d)
  * (the API's fixed 120h window can cover 6 local calendar days). Days are
  * matched by their date, so a day whose blocks all lack a temperature
  * keeps its own slot. A partial first day (its early blocks are in the
- * past and not returned by the API) is skipped so that every shown day
- * starts from midnight; the partial last day is dropped. The nearest
- * block's rain chance (the first block of the earliest day, which the
+ * past and not returned by the API) is skipped; only complete days (all 8
+ * three-hour blocks) are shown, so the partial last day drops out too. The
+ * nearest block's rain chance (the first block of the earliest day, which
  * cache may drop as a partial day) is stored in *pop and flagged in
  * *pop_have; it is set only if the forecast has at least one valid block.
  */

@@ -731,8 +731,9 @@ static void test_forecast_fixture(void)
         CHECK(strcmp(days[d].date, prev_date) > 0); /* strictly increasing */
         snprintf(prev_date, sizeof prev_date, "%s", days[d].date);
         CHECK(days[d].nblocks >= 1 && days[d].nblocks <= FORECAST_BLOCKS_PER_DAY);
-        /* Complete day: first block at midnight, last block at or after
-         * 21:00 (the day_complete contract). */
+        /* Under UTC the API's 3-hour grid aligns with local midnight, so a
+         * complete day runs 00:00 -> 21:00. (day_complete counts blocks and
+         * is timezone-independent; see test_forecast_fixture_nonutc.) */
         CHECK(days[d].blocks[0].tmt.tm_hour == 0 && days[d].blocks[0].tmt.tm_min == 0);
         CHECK(days[d].blocks[days[d].nblocks - 1].tmt.tm_hour >= 21);
         CHECK(days[d].ok_tmax && days[d].ok_tmin);
@@ -798,6 +799,45 @@ static void test_forecast_fixture(void)
     }
 
     json_free(root);
+}
+
+/* Regression: the forecast table must render for timezones whose UTC offset
+ * is not a multiple of 3 hours. The API's blocks are aligned to UTC 3-hour
+ * boundaries, so under e.g. Europe/Warsaw (UTC+1) the first block of a local
+ * day lands at 01:00, not midnight. If day_complete required the first block
+ * to be at midnight, every day would be rejected and the whole table dropped
+ * (ndays == 0). Completeness must be decided by block count, which is
+ * timezone-independent. */
+static void test_forecast_fixture_nonutc(void)
+{
+    setenv("TZ", "Europe/Warsaw", 1);
+    tzset();
+
+    FILE *f = fopen("tests/fixtures/forecast.json", "r");
+    CHECK(f != NULL);
+    if (f) {
+        char buf[65536]; /* the fixture is ~17 KiB */
+        size_t len = fread(buf, 1, sizeof buf - 1, f);
+        fclose(f);
+        buf[len] = '\0';
+        CHECK(len > 0);
+
+        struct json_value *root = NULL;
+        CHECK(json_parse(buf, len, &root) == 0);
+        if (root) {
+            struct day_forecast days[FORECAST_MAX_DAYS];
+            nearest_pop = -1.0;
+            nearest_pop_have = 0;
+            int ndays = parse_forecast_list(root, days, &nearest_pop, &nearest_pop_have);
+            CHECK(ndays >= 1); /* was 0 before the fix: the table vanished */
+            for (int d = 0; d < ndays; d++)
+                CHECK(days[d].nblocks == FORECAST_BLOCKS_PER_DAY);
+            json_free(root);
+        }
+    }
+
+    setenv("TZ", "UTC", 1);
+    tzset();
 }
 
 static void test_forecast_cache(void)
@@ -2005,6 +2045,7 @@ int main(void)
     test_forecast_cache();
     test_forecast_parse();
     test_forecast_fixture();
+    test_forecast_fixture_nonutc();
     test_forecast_table();
     test_tooltip_precipitation();
     test_iso_country_name();
