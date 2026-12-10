@@ -415,9 +415,12 @@ static void test_fmt_unix(void)
     char nowbuf[32];
     CHECK(fmt_now(1, "", nowbuf, sizeof nowbuf) == 11);
     CHECK(nowbuf[2] == '/' && nowbuf[5] == ' ' && nowbuf[8] == ':');
-    /* 12h is 14 chars when the hour is 10 or 11 (two digits), else 13. */
+    /* 12h renders the hour as 1-12: two digits (14 chars total) for 10, 11
+     * and 12, one digit (13 chars) otherwise. fmt_12h maps hour 0 to 12. */
     int h12 = now_tm.tm_hour % 12;
-    CHECK(fmt_now(0, "", nowbuf, sizeof nowbuf) == (h12 == 10 || h12 == 11) ? 14 : 13);
+    if (h12 == 0)
+        h12 = 12;
+    CHECK(fmt_now(0, "", nowbuf, sizeof nowbuf) == (h12 >= 10 ? 14 : 13));
     /* The date part matches the current local date. */
     char nowdate[16];
     strftime(nowdate, sizeof nowdate, "%d/%m", &now_tm);
