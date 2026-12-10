@@ -80,6 +80,28 @@ void emit_error(int plain, const char *reason)
 /* Number of fetch attempts per cycle (initial plus retries). */
 #define MAX_FETCH_ATTEMPTS 3
 
+/* Format the wind measurement into buf: "speed unit from COMPASS", plus
+ * ", gusts X unit" when the API reports gusts. Empty when wind is absent. */
+static void fmt_wind(const struct weather *w, char *buf, size_t n)
+{
+    if (!w->ok_wind || w->wind <= 0) {
+        if (n > 0)
+            buf[0] = 0;
+        return;
+    }
+    /* Clamp the direction to [0, 360) so the compass index is always in
+     * range (safe: the parser rejects non-finite numbers). */
+    double d = fmod(w->deg, 360.0);
+    if (d < 0)
+        d += 360.0;
+    int len = snprintf(buf, n, w->ok_deg ? "%.1f %s from %s" : "%.1f %s",
+                       w->wind, w->wind_unit, compass[(int)((d + 11.25) / 22.5) % 16]);
+    /* Append gusts when reported (same unit as the speed); skip if the base
+     * string already filled the buffer. */
+    if (w->ok_gust && w->gust > 0 && len > 0 && (size_t)len < n)
+        snprintf(buf + len, n - (size_t)len, ", gusts %.1f %s", w->gust, w->wind_unit);
+}
+
 /* Fetch from the API and print one line of JSON (success or error). */
 void do_fetch(const struct config *cfg, int fahrenheit, int use24)
 {
@@ -157,6 +179,7 @@ void do_fetch(const struct config *cfg, int fahrenheit, int use24)
     w.ok_pres = json_obj_num(main, "pressure", &w.pressure) == 0;
     w.ok_vis = json_obj_num(root, "visibility", &w.visibility) == 0;
     w.ok_deg = json_obj_num(wind_obj, "deg", &w.deg) == 0;
+    w.ok_gust = json_obj_num(wind_obj, "gust", &w.gust) == 0;
     w.ok_clouds = json_obj_num(json_obj_get(root, "clouds"), "all", &w.clouds) == 0;
     w.ok_tmax = json_obj_num(main, "temp_max", &w.tmax) == 0;
     w.ok_tmin = json_obj_num(main, "temp_min", &w.tmin) == 0;
@@ -204,15 +227,7 @@ void do_fetch(const struct config *cfg, int fahrenheit, int use24)
     if (w.desc[0])
         w.desc[0] = (char)toupper((unsigned char)w.desc[0]);
 
-    if (w.ok_wind && w.wind > 0) {
-        /* Clamp the direction to [0, 360) so the compass index is always
-         * in range (safe: the parser rejects non-finite numbers). */
-        double d = fmod(w.deg, 360.0);
-        if (d < 0)
-            d += 360.0;
-        snprintf(w.wb, sizeof w.wb, w.ok_deg ? "%.1f %s from %s" : "%.1f %s",
-                 w.wind, wind_unit, compass[(int)((d + 11.25) / 22.5) % 16]);
-    }
+    fmt_wind(&w, w.wb, sizeof w.wb);
     if (w.ok_hum && w.humidity >= 0 && w.humidity <= 100)
         snprintf(w.hbuf, sizeof w.hbuf, "%d", (int)w.humidity);
     if (w.ok_pres && w.pressure > 0)

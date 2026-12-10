@@ -1277,6 +1277,71 @@ static void test_tooltip_label(void)
     CHECK(strcmp(tooltip_last_updated("nl"), "Laatste update:") == 0);
 }
 
+static void test_fmt_wind(void)
+{
+    struct weather w = {0};
+    w.wind_unit = "m/s";
+    char buf[48];
+
+    /* No wind -> empty. */
+    w.ok_wind = 0;
+    w.wind = 0;
+    fmt_wind(&w, buf, sizeof buf);
+    CHECK(buf[0] == 0);
+
+    /* Wind without direction or gusts. */
+    w.ok_wind = 1;
+    w.wind = 3.2;
+    w.ok_deg = 0;
+    w.ok_gust = 0;
+    fmt_wind(&w, buf, sizeof buf);
+    CHECK(strcmp(buf, "3.2 m/s") == 0);
+
+    /* Wind with direction (315 deg = NW). */
+    w.ok_deg = 1;
+    w.deg = 315.0;
+    fmt_wind(&w, buf, sizeof buf);
+    CHECK(strcmp(buf, "3.2 m/s from NW") == 0);
+
+    /* Gusts appended, in the same unit as the speed. */
+    w.ok_gust = 1;
+    w.gust = 5.0;
+    fmt_wind(&w, buf, sizeof buf);
+    CHECK(strcmp(buf, "3.2 m/s from NW, gusts 5.0 m/s") == 0);
+
+    /* Gusts without direction. */
+    w.ok_deg = 0;
+    fmt_wind(&w, buf, sizeof buf);
+    CHECK(strcmp(buf, "3.2 m/s, gusts 5.0 m/s") == 0);
+
+    /* Zero gusts are not shown. */
+    w.gust = 0;
+    fmt_wind(&w, buf, sizeof buf);
+    CHECK(strcmp(buf, "3.2 m/s") == 0);
+
+    /* Negative direction wraps into [0, 360): -90 -> 270 = W. */
+    w.ok_deg = 1;
+    w.deg = -90.0;
+    w.ok_gust = 0;
+    fmt_wind(&w, buf, sizeof buf);
+    CHECK(strcmp(buf, "3.2 m/s from W") == 0);
+
+    /* Buffer that fits the base but not the gust suffix: gusts dropped, no
+     * overflow. "3.2 m/s from NW" is 15 chars + NUL = 16, exactly small. */
+    char small[16];
+    w.ok_deg = 1;
+    w.deg = 315.0;
+    w.ok_gust = 1;
+    w.gust = 5.0;
+    fmt_wind(&w, small, sizeof small);
+    CHECK(strcmp(small, "3.2 m/s from NW") == 0);
+
+    /* Buffer too small for the base: truncated, gust suffix skipped. */
+    char tiny[8];
+    fmt_wind(&w, tiny, sizeof tiny);
+    CHECK(strcmp(tiny, "3.2 m/s") == 0);
+}
+
 static void test_render_text(void)
 {
     setenv("TZ", "UTC", 1);
@@ -1840,6 +1905,7 @@ int main(void)
     test_tooltip_label();
     test_sleep_seconds();
     test_dechunk();
+    test_fmt_wind();
     test_render_text();
     test_json_escape();
     test_build_query();

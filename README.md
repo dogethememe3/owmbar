@@ -94,7 +94,7 @@ missing data renders empty. Empty value = default temperature display.
 | `%t`        | Temperature with unit (e.g. `-5°C`) |
 | `%f`        | Feels-like temperature with unit |
 | `%h`        | Humidity percentage (e.g. `79%`) |
-| `%w`        | Wind speed and direction (e.g. `0.9 m/s from WSW`) |
+| `%w`        | Wind speed and direction, plus gusts when reported (e.g. `0.9 m/s from WSW, gusts 1.8 m/s`) |
 | `%P`        | Pressure in hPa (e.g. `1039 hPa`) |
 | `%l`        | Location (city name) |
 | `%S`        | Sunrise time |

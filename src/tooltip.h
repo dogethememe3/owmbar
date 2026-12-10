@@ -10,8 +10,9 @@
 struct weather {
     double temp, feels, humidity, wind, pressure, visibility, deg, sunrise, sunset;
     double clouds; /* cloud cover (%) */
+    double gust; /* wind gusts (same unit as wind) */
     double tmax, tmin; /* today's high/low temperature */
-    int ok_hum, ok_wind, ok_pres, ok_vis, ok_deg, ok_clouds, ok_tmax, ok_tmin;
+    int ok_hum, ok_wind, ok_pres, ok_vis, ok_deg, ok_clouds, ok_tmax, ok_tmin, ok_gust;
     char icon[16];
     char desc[128];
     char name[64];
@@ -21,7 +22,7 @@ struct weather {
     const char *wind_unit; /* "m/s" or "mph" */
     char feelbuf[32];
     char windbuf[32];
-    char wb[32], hbuf[16], pbuf[16], vbuf[16], cbuf[16], tlbuf[32];
+    char wb[48], hbuf[16], pbuf[16], vbuf[16], cbuf[16], tlbuf[32];
 };
 
 void build_tooltip(const struct config *cfg, int fahrenheit, int use24,
