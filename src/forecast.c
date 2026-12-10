@@ -12,7 +12,7 @@
 
 /* In-memory cache of the forecast; the API's grid updates every 3 hours, so
  * most hourly refreshes would refetch identical data. */
-struct day_forecast cached_days[5];
+struct day_forecast cached_days[FORECAST_MAX_DAYS];
 int cached_ndays = 0;
 time_t cached_at = 0;
 int cached_fahrenheit = -1;
@@ -27,7 +27,7 @@ int nearest_pop_have = 0;
  * updates every 3 hours) and for the same location and units. */
 int forecast_cache_valid(const char *lat, const char *lon, int fahrenheit)
 {
-    return time(NULL) - cached_at < 10800 && cached_ndays > 0 &&
+    return time(NULL) - cached_at < FORECAST_CACHE_TTL && cached_ndays > 0 &&
            cached_fahrenheit == fahrenheit &&
            strcmp(cached_lat, lat) == 0 && strcmp(cached_lon, lon) == 0;
 }
@@ -97,7 +97,7 @@ static int parse_forecast_list(const struct json_value *root,
                                 struct day_forecast *days,
                                 double *pop, int *pop_have)
 {
-    struct day_forecast all[6];
+    struct day_forecast all[FORECAST_MAX_DATES];
     memset(all, 0, sizeof all);
 
     int ndays = 0;
@@ -123,14 +123,14 @@ static int parse_forecast_list(const struct json_value *root,
                 continue;
 
             int i = -1;
-            for (int d = 0; d < 6; d++) {
+            for (int d = 0; d < FORECAST_MAX_DATES; d++) {
                 if (all[d].date[0] && strcmp(all[d].date, date) == 0) {
                     i = d;
                     break;
                 }
             }
-            if (i == -1 && ndays < 6) {
-                for (int d = 0; d < 6; d++)
+            if (i == -1 && ndays < FORECAST_MAX_DATES) {
+                for (int d = 0; d < FORECAST_MAX_DATES; d++)
                     if (!all[d].date[0]) {
                         i = d;
                         ndays++;
@@ -149,7 +149,7 @@ static int parse_forecast_list(const struct json_value *root,
             if (w && w->type == JSON_ARRAY && w->nitems > 0)
                 icon = json_obj_str(w->items[0], "icon");
 
-            if (all[i].nblocks < 8) {
+            if (all[i].nblocks < FORECAST_BLOCKS_PER_DAY) {
                 struct forecast_block *blk = &all[i].blocks[all[i].nblocks];
                 blk->tmt = tmt;
                 blk->temp = temp;
@@ -202,7 +202,7 @@ static int parse_forecast_list(const struct json_value *root,
      * the first and the last day are usually partial. Show only complete
      * days. */
     int result = 0;
-    for (int d = 0; d < ndays && result < 5; d++) {
+    for (int d = 0; d < ndays && result < FORECAST_MAX_DAYS; d++) {
         if (!day_complete(&all[d]))
             continue;
         days[result++] = all[d];

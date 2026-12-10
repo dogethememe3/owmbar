@@ -4,6 +4,15 @@
 
 #include <time.h>
 
+/* The API's 5-day forecast is a fixed 120h window of 3-hour steps: at most
+ * 8 blocks per day, and the window can span 6 distinct local dates. */
+#define FORECAST_MAX_DAYS 5       /* days shown in the table */
+#define FORECAST_MAX_DATES 6      /* distinct dates the 120h window can span */
+#define FORECAST_BLOCKS_PER_DAY 8 /* 3-hour steps in a day */
+/* The API's grid updates every 3 hours, so refetching sooner would return
+ * identical data. */
+#define FORECAST_CACHE_TTL (3 * 3600)
+
 struct forecast_block {
     struct tm tmt;
     double temp;
@@ -16,14 +25,14 @@ struct day_forecast {
     char date[11]; /* YYYY-MM-DD */
     struct tm tmt; /* local time of the first block (for the day header) */
     int nblocks;
-    struct forecast_block blocks[8];
+    struct forecast_block blocks[FORECAST_BLOCKS_PER_DAY];
     double tmax, tmin; /* daily high/low temperature */
     int ok_tmax, ok_tmin;
 };
 
 /* In-memory cache of the forecast; the API's grid updates every 3 hours, so
  * most hourly refreshes would refetch identical data. */
-extern struct day_forecast cached_days[5];
+extern struct day_forecast cached_days[FORECAST_MAX_DAYS];
 extern int cached_ndays;
 extern time_t cached_at;
 extern int cached_fahrenheit;

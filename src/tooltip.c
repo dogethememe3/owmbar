@@ -124,7 +124,7 @@ void build_tooltip(const struct config *cfg, int fahrenheit, int use24,
     /* Fetch the forecast (cached) before rendering the measurement fields so
      * today's precipitation total can be one of them; the table itself is
      * appended after the fields. */
-    struct day_forecast days[5];
+    struct day_forecast days[FORECAST_MAX_DAYS];
     int ndays;
     if (cfg->no_forecast) {
         ndays = 0;

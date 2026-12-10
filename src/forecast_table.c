@@ -20,19 +20,19 @@ int append_forecast_table(char *tip, size_t tip_sz, int tl,
 {
     /* The table renders at most 5 days and 8 three-hour rows; clamp the
      * inputs so callers cannot index past the buffers. */
-    if (ndays > 5)
-        ndays = 5;
+    if (ndays > FORECAST_MAX_DAYS)
+        ndays = FORECAST_MAX_DAYS;
     if (ndays <= 0)
         return tl;
     /* Horizontal table: one column per day, one row per 3-hour step. */
-    char header[5][64];
-    char cell[5][8][64];
-    char hlcell[5][32];
-    char label[8][36];
-    int colw[5];
+    char header[FORECAST_MAX_DAYS][64];
+    char cell[FORECAST_MAX_DAYS][FORECAST_BLOCKS_PER_DAY][64];
+    char hlcell[FORECAST_MAX_DAYS][32];
+    char label[FORECAST_BLOCKS_PER_DAY][36];
+    int colw[FORECAST_MAX_DAYS];
     int nrows = days[0].nblocks;
-    if (nrows > 8)
-        nrows = 8;
+    if (nrows > FORECAST_BLOCKS_PER_DAY)
+        nrows = FORECAST_BLOCKS_PER_DAY;
     int lblw = 0;
     for (int b = 0; b < nrows; b++) {
         char ftbuf[32];
