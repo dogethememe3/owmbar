@@ -62,17 +62,15 @@ void emit_error(int plain, const char *reason)
     if (no_errors)
         return;
     if (plain) {
-        fprintf(stderr, "owmbar: %s\n", reason);
+        fprintf(stderr, "%s\n", reason);
         return;
     }
-    char msg[128];
-    snprintf(msg, sizeof msg, "owmbar: %s", reason);
     fputs("{", stdout);
     json_field("text", "⚠️");
     fputs(",", stdout);
     json_field("class", "weather-error");
     fputs(",", stdout);
-    json_field("tooltip", msg);
+    json_field("tooltip", reason);
     fputs("}\n", stdout);
     fflush(stdout);
 }

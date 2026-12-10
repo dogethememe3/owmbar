@@ -76,7 +76,7 @@ static void usage(void)
 /* Print an error for a missing option argument and exit 1. */
 static int need_arg(const char *opt)
 {
-    fprintf(stderr, "owmbar: %s requires an argument\n", opt);
+    fprintf(stderr, "%s requires an argument\n", opt);
     usage();
     return 1;
 }
@@ -176,7 +176,7 @@ int main(int argc, char **argv)
                 fahrenheit = 1;
                 i++;
             } else {
-                fprintf(stderr, "owmbar: --units must be celsius or fahrenheit\n");
+                fprintf(stderr, "--units must be celsius or fahrenheit\n");
                 return 1;
             }
         } else if (!strcmp(argv[i], "--time-format")) {
@@ -189,14 +189,14 @@ int main(int argc, char **argv)
                 use24 = 1;
                 i++;
             } else {
-                fprintf(stderr, "owmbar: --time-format must be 12 or 24\n");
+                fprintf(stderr, "--time-format must be 12 or 24\n");
                 return 1;
             }
         } else if (!strcmp(argv[i], "--lang")) {
             if (i + 1 >= argc)
                 return need_arg("--lang");
             if (strlen(argv[i + 1]) >= sizeof cli_lang) {
-                fprintf(stderr, "owmbar: --lang too long\n");
+                fprintf(stderr, "--lang too long\n");
                 return 1;
             }
             snprintf(cli_lang, sizeof cli_lang, "%s", argv[i + 1]);
@@ -212,7 +212,7 @@ int main(int argc, char **argv)
             interval = strtod(argv[i + 1], &end);
             if (end == argv[i + 1] || *end != 0 || !isfinite(interval) || !(interval > 0) ||
                 interval > 86400.0) {
-                fprintf(stderr, "owmbar: --interval must be greater than 0 and at most 86400\n");
+                fprintf(stderr, "--interval must be greater than 0 and at most 86400\n");
                 return 1;
             }
             i++;
@@ -222,7 +222,7 @@ int main(int argc, char **argv)
             char *end;
             long v = strtol(argv[i + 1], &end, 10);
             if (end == argv[i + 1] || *end != 0 || v < 1 || v > 86400) {
-                fprintf(stderr, "owmbar: --timeout must be between 1 and 86400\n");
+                fprintf(stderr, "--timeout must be between 1 and 86400\n");
                 return 1;
             }
             timeout_s = (int)v;
@@ -231,7 +231,7 @@ int main(int argc, char **argv)
             if (i + 1 >= argc)
                 return need_arg("--forecast-date-format");
             if (strlen(argv[i + 1]) >= sizeof forecast_date_format) {
-                fprintf(stderr, "owmbar: --forecast-date-format too long\n");
+                fprintf(stderr, "--forecast-date-format too long\n");
                 return 1;
             }
             snprintf(forecast_date_format, sizeof forecast_date_format, "%s", argv[i + 1]);
@@ -240,7 +240,7 @@ int main(int argc, char **argv)
             if (i + 1 >= argc)
                 return need_arg("--last-updated-format");
             if (strlen(argv[i + 1]) >= sizeof last_updated_format) {
-                fprintf(stderr, "owmbar: --last-updated-format too long\n");
+                fprintf(stderr, "--last-updated-format too long\n");
                 return 1;
             }
             snprintf(last_updated_format, sizeof last_updated_format, "%s", argv[i + 1]);
@@ -249,7 +249,7 @@ int main(int argc, char **argv)
             if (i + 1 >= argc)
                 return need_arg("--format");
             if (strlen(argv[i + 1]) >= sizeof format) {
-                fprintf(stderr, "owmbar: --format too long\n");
+                fprintf(stderr, "--format too long\n");
                 return 1;
             }
             snprintf(format, sizeof format, "%s", argv[i + 1]);
@@ -264,7 +264,7 @@ int main(int argc, char **argv)
                 rain_chance_always = 0;
                 i++;
             } else {
-                fprintf(stderr, "owmbar: --rain-chance must be auto or always\n");
+                fprintf(stderr, "--rain-chance must be auto or always\n");
                 return 1;
             }
         } else if (!strcmp(argv[i], "--no-forecast")) {
@@ -279,7 +279,7 @@ int main(int argc, char **argv)
             if (i + 1 >= argc)
                 return need_arg("--tooltip-order");
             if (strlen(argv[i + 1]) >= sizeof tooltip_order) {
-                fprintf(stderr, "owmbar: --tooltip-order too long\n");
+                fprintf(stderr, "--tooltip-order too long\n");
                 return 1;
             }
             int order[TOOLTIP_NFIELDS];
@@ -287,7 +287,7 @@ int main(int argc, char **argv)
             char bad_field[32];
             if (parse_tooltip_order(argv[i + 1], order, &nfields,
                                     bad_field, sizeof bad_field) != 0) {
-                fprintf(stderr, "owmbar: --tooltip-order has unknown field %s\n",
+                fprintf(stderr, "--tooltip-order has unknown field %s\n",
                         bad_field);
                 return 1;
             }
@@ -297,11 +297,11 @@ int main(int argc, char **argv)
             if (i + 1 >= argc)
                 return need_arg("--lat");
             if (strlen(argv[i + 1]) >= sizeof cli_lat) {
-                fprintf(stderr, "owmbar: --lat too long\n");
+                fprintf(stderr, "--lat too long\n");
                 return 1;
             }
             if (!is_number(argv[i + 1])) {
-                fprintf(stderr, "owmbar: --lat must be a number\n");
+                fprintf(stderr, "--lat must be a number\n");
                 return 1;
             }
             snprintf(cli_lat, sizeof cli_lat, "%s", argv[i + 1]);
@@ -310,11 +310,11 @@ int main(int argc, char **argv)
             if (i + 1 >= argc)
                 return need_arg("--lon");
             if (strlen(argv[i + 1]) >= sizeof cli_lon) {
-                fprintf(stderr, "owmbar: --lon too long\n");
+                fprintf(stderr, "--lon too long\n");
                 return 1;
             }
             if (!is_number(argv[i + 1])) {
-                fprintf(stderr, "owmbar: --lon must be a number\n");
+                fprintf(stderr, "--lon must be a number\n");
                 return 1;
             }
             snprintf(cli_lon, sizeof cli_lon, "%s", argv[i + 1]);
@@ -327,25 +327,25 @@ int main(int argc, char **argv)
             usage();
             return 0;
         } else {
-            fprintf(stderr, "owmbar: unexpected argument: %s\n", argv[i]);
+            fprintf(stderr, "unexpected argument: %s\n", argv[i]);
             return 1;
         }
     }
 
     if (once && interval >= 0) {
-        fprintf(stderr, "owmbar: --interval cannot be used with --once\n");
+        fprintf(stderr, "--interval cannot be used with --once\n");
         return 1;
     }
 
     if ((cli_lat[0] != '\0') != (cli_lon[0] != '\0')) {
-        fprintf(stderr, "owmbar: --lat and --lon must be given together\n");
+        fprintf(stderr, "--lat and --lon must be given together\n");
         return 1;
     }
 
     if (refresh_forecast && !once) {
         /* Signal the running instance to refetch immediately and exit */
         if (signal_running_owmbar() != 0) {
-            fprintf(stderr, "owmbar: no running owmbar instance\n");
+            fprintf(stderr, "no running owmbar instance\n");
             return 1;
         }
         return 0;

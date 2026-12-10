@@ -93,7 +93,7 @@ static void warn_bad_value(const char *key, const char *val)
     }
     if (!seen && (size_t)n_warned_bad < sizeof warned_bad / sizeof warned_bad[0]) {
         snprintf(warned_bad[n_warned_bad++], sizeof warned_bad[0], "%s", msg);
-        fprintf(stderr, "owmbar: invalid config value: %s\n", msg);
+        fprintf(stderr, "invalid config value: %s\n", msg);
     }
 }
 
@@ -256,7 +256,7 @@ int load_config(const char *path, struct config *cfg)
                 if ((size_t)n_warned_keys < sizeof warned_keys / sizeof warned_keys[0]) {
                     snprintf(warned_keys[n_warned_keys++],
                              sizeof warned_keys[0], "%s", p);
-                    fprintf(stderr, "owmbar: unknown config key: %s\n", p);
+                    fprintf(stderr, "unknown config key: %s\n", p);
                 }
             }
         }
