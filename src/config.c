@@ -14,7 +14,7 @@
 #include "location.h"
 
 static const char *tooltip_field_names[] = {
-    "wind", "humidity", "pressure", "visibility",
+    "wind", "feels-like", "humidity", "pressure", "visibility",
     "cloud-cover", "high-low", "sunrise", "sunset",
     "precipitation", "precip-now",
 };

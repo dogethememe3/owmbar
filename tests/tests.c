@@ -1303,16 +1303,25 @@ static void test_tooltip_alignment(void)
     w.ok_hum = 1;
     w.humidity = 80;
     snprintf(w.hbuf, sizeof w.hbuf, "%s", "80");
+    w.ok_feel = 1;
+    w.f = 3;
+    snprintf(w.feelbuf, sizeof w.feelbuf, "%s", "3°C");
     w.sunrise = 1700000000;
 
     char tip[4096];
     build_tooltip(&cfg, 0, 1, "52.5", "13.4", &w, tip, sizeof tip);
-    /* The widest rendered label is "Humidity:" (9 chars); shorter labels
-     * are right-aligned to that column, values are bold, and the block is
-     * monospace, separated from the header by a blank line. */
-    CHECK(strstr(tip, "    Wind: <b>5 m/s</b>") != NULL);
-    CHECK(strstr(tip, "Humidity: <b>80%</b>") != NULL);
-    CHECK(strstr(tip, " Sunrise: <b>") != NULL);
+    /* The widest rendered label is "Feels like:" (11 chars); shorter
+     * labels are right-aligned to that column, values are bold, and the
+     * block is monospace, separated from the header by a blank line. */
+    CHECK(strstr(tip, "      Wind: <b>5 m/s</b>") != NULL);
+    CHECK(strstr(tip, "Feels like: <b>3°C</b>") != NULL);
+    CHECK(strstr(tip, "  Humidity: <b>80%</b>") != NULL);
+    CHECK(strstr(tip, "   Sunrise: <b>") != NULL);
+
+    /* The field is hidden when the value is unavailable. */
+    w.ok_feel = 0;
+    build_tooltip(&cfg, 0, 1, "52.5", "13.4", &w, tip, sizeof tip);
+    CHECK(strstr(tip, "Feels like:") == NULL);
     CHECK(strstr(tip, "</b>\n\n<span font_family='monospace'>") != NULL);
 
     /* With no field rendered there is no block and no separator: the
@@ -1589,6 +1598,9 @@ static void test_tooltip_label(void)
     CHECK(strcmp(tooltip_label("pl", TOOLTIP_PRECIP), "Opad:") == 0);
     CHECK(strcmp(tooltip_label("en", TOOLTIP_PRECIP_NOW), "Precipitation (1h):") == 0);
     CHECK(strcmp(tooltip_label("de", TOOLTIP_PRECIP_NOW), "Niederschlag (1h):") == 0);
+    CHECK(strcmp(tooltip_label("en", TOOLTIP_FEELS_LIKE), "Feels like:") == 0);
+    CHECK(strcmp(tooltip_label("de", TOOLTIP_FEELS_LIKE), "Gefühlt:") == 0);
+    CHECK(strcmp(tooltip_label("pl", TOOLTIP_FEELS_LIKE), "Odczuwalna:") == 0);
     CHECK(strcmp(tooltip_label("pl", TOOLTIP_PRECIP_NOW), "Opad (1h):") == 0);
     /* Out-of-range fields return an empty string. */
     CHECK(strcmp(tooltip_label("en", TOOLTIP_NFIELDS), "") == 0);
@@ -2244,6 +2256,10 @@ static void test_parse_tooltip_order(void)
     /* The precip-now field is parsed by name. */
     CHECK(parse_tooltip_order("precip-now", order, &nfields, NULL, 0) == 0);
     CHECK(nfields == 1 && order[0] == TOOLTIP_PRECIP_NOW);
+
+    /* The feels-like field is parsed by name. */
+    CHECK(parse_tooltip_order("feels-like", order, &nfields, NULL, 0) == 0);
+    CHECK(nfields == 1 && order[0] == TOOLTIP_FEELS_LIKE);
 }
 
 static void test_parse_forecast_fields(void)

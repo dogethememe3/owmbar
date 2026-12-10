@@ -18,47 +18,47 @@ static const struct tooltip_lang {
     const char *labels[TOOLTIP_NFIELDS];
     const char *last_updated;
 } tooltip_labels[] = {
-    {"de", {"Wind:", "Luftfeuchtigkeit:", "Luftdruck:", "Sichtweite:",
+    {"de", {"Wind:", "Gefühlt:", "Luftfeuchtigkeit:", "Luftdruck:", "Sichtweite:",
             "Bewölkung:", "Hoch/Tief:", "Sonnenaufgang:", "Sonnenuntergang:",
             "Niederschlag:", "Niederschlag (1h):"},
      "Letzte Aktualisierung:"},
-    {"pl", {"Wiatr:", "Wilgotność:", "Ciśnienie:", "Widoczność:",
+    {"pl", {"Wiatr:", "Odczuwalna:", "Wilgotność:", "Ciśnienie:", "Widoczność:",
             "Przykrycie chmurami:", "Maks./Min.", "Wschód", "Zachód",
             "Opad:", "Opad (1h):"},
      "Ostatnia aktualizacja:"},
-    {"fr", {"Vent:", "Humidité:", "Pression:", "Visibilité:",
+    {"fr", {"Vent:", "Ressenti:", "Humidité:", "Pression:", "Visibilité:",
             "Nuages:", "Max/Min:", "Lever du soleil:", "Coucher du soleil:",
             "Précipitations:", "Précipitations (1h):"},
      "Dernière mise à jour:"},
-    {"ru", {"Ветер:", "Влажность:", "Давление:", "Видимость:",
+    {"ru", {"Ветер:", "Ощущается:", "Влажность:", "Давление:", "Видимость:",
             "Облачность:", "Макс/Мин.", "Восход:", "Заход:",
             "Осадки:", "Осадки (1h):"},
      "Последнее обновление:"},
-    {"uk", {"Вітер:", "Вологість:", "Тиск:", "Видимість:",
+    {"uk", {"Вітер:", "Відчувається:", "Вологість:", "Тиск:", "Видимість:",
             "Хмари:", "Макс/Мін.", "Схід:", "Захід:",
             "Опади:", "Опади (1h):"},
      "Останнє оновлення:"},
-    {"cs", {"Vět:", "Vlhkost:", "Tlak:", "Viditelnost:",
+    {"cs", {"Vět:", "Pocitově:", "Vlhkost:", "Tlak:", "Viditelnost:",
             "Obloha:", "Max/Min.", "Východ:", "Západ:",
             "Úpluv:", "Úpluv (1h):"},
      "Poslední aktualizace:"},
-    {"sk", {"Vetr:", "Vlhkosť:", "Tlak:", "Viditeľnosť:",
+    {"sk", {"Vetr:", "Pocitovo:", "Vlhkosť:", "Tlak:", "Viditeľnosť:",
             "Obloha:", "Max/Min.", "Východ:", "Západ:",
             "Úpluv:", "Úpluv (1h):"},
      "Posledná aktualizácia:"},
-    {"hu", {"Szél:", "Páratartalom:", "Légnyomás:", "Láthatóság:",
+    {"hu", {"Szél:", "Hőérzet:", "Páratartalom:", "Légnyomás:", "Láthatóság:",
             "Felhőzet:", "Max/Min.", "Napkelte", "Napnyugta",
             "Csapadék:", "Csapadék (1h):"},
      "Frissítve:"},
-    {"it", {"Vento:", "Umidità:", "Pressione:", "Visibilità:",
+    {"it", {"Vento:", "Percepita:", "Umidità:", "Pressione:", "Visibilità:",
             "Nuvolosità:", "Max/Min.", "Alba:", "Tramonto:",
             "Precipitazioni:", "Precipitazioni (1h):"},
      "Ultimo aggiornamento:"},
-    {"es", {"Viento:", "Humedad:", "Presión:", "Visibilidad:",
+    {"es", {"Viento:", "Sensación:", "Humedad:", "Presión:", "Visibilidad:",
             "Nubosidad:", "Máx/Mín.", "Amanecer:", "Atardecer:",
             "Precipitación:", "Precipitación (1h):"},
      "Última actualización:"},
-    {"nl", {"Wind:", "Luchtvochtigheid:", "Luchtdruk:", "Zichtbaarheid:",
+    {"nl", {"Wind:", "Voelt als:", "Luchtvochtigheid:", "Luchtdruk:", "Zichtbaarheid:",
             "Bewolking:", "Hoog/Laag:", "Zonopgang:", "Zonsondergang:",
             "Neerslag:", "Neerslag (1h):"},
      "Laatste update:"},
@@ -80,7 +80,7 @@ static const struct tooltip_lang *tooltip_lang_find(const char *lang)
 const char *tooltip_label(const char *lang, int field)
 {
     static const char *const en[TOOLTIP_NFIELDS] = {
-        "Wind:", "Humidity:", "Pressure:", "Visibility:", "Cloud cover:",
+        "Wind:", "Feels like:", "Humidity:", "Pressure:", "Visibility:", "Cloud cover:",
         "High/Low:", "Sunrise:", "Sunset:", "Precipitation:", "Precipitation (1h):"
     };
     if (field < 0 || field >= TOOLTIP_NFIELDS)
@@ -104,6 +104,8 @@ static int field_shown(int field, const struct weather *w,
     switch (field) {
     case TOOLTIP_WIND:
         return w->ok_wind && w->wind > 0;
+    case TOOLTIP_FEELS_LIKE:
+        return w->ok_feel;
     case TOOLTIP_HUMIDITY:
         return w->ok_hum && w->humidity >= 0 && w->humidity <= 100;
     case TOOLTIP_PRESSURE:
@@ -212,6 +214,9 @@ void build_tooltip(const struct config *cfg, int fahrenheit, int use24,
             switch (field) {
             case TOOLTIP_WIND:
                 tl = append(tip, tip_sz, tl, w->wb);
+                break;
+            case TOOLTIP_FEELS_LIKE:
+                tl = append(tip, tip_sz, tl, w->feelbuf);
                 break;
             case TOOLTIP_HUMIDITY:
                 tl = append(tip, tip_sz, tl, w->hbuf);

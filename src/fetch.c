@@ -196,6 +196,9 @@ void do_fetch(const struct config *cfg, int fahrenheit, int use24)
         json_obj_num(main, "feels_like", &w.feels) != 0) {
         goto bad_response;
     }
+    /* feels_like is required (above), so the flag is always set on success;
+     * it exists so the tooltip field gate stays uniform. */
+    w.ok_feel = 1;
     w.ok_hum = json_obj_num(main, "humidity", &w.humidity) == 0;
     w.ok_wind = json_obj_num(wind_obj, "speed", &w.wind) == 0;
     w.ok_pres = json_obj_num(main, "pressure", &w.pressure) == 0;

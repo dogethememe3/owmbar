@@ -151,7 +151,7 @@ Do not show the tooltip (and skip fetching the forecast).
 .B \-\-tooltip-order LIST
 Comma-separated list of tooltip fields in display order (e.g. \fBwind,humidity,pressure\fB).
 Unlisted fields are hidden; empty hides all measurement lines.
-Default: all fields (\fBwind,humidity,pressure,visibility,cloud-cover,high-low,sunrise,sunset,precipitation\fB).
+Default: all fields (\fBwind,feels-like,humidity,pressure,visibility,cloud-cover,high-low,sunrise,sunset,precipitation,precip-now\fB).
 .TP
 .B \-\-forecast-fields LIST
 Comma-separated list of per-block metrics appended to each forecast cell
@@ -271,7 +271,7 @@ Empty (default) renders the standard temperature display.
 .B tooltip-order
 Comma-separated list of tooltip fields in display order (e.g. \fBwind,humidity,pressure\fB).
 Unlisted fields are hidden; empty hides all measurement lines.
-Default: all fields (\fBwind,humidity,pressure,visibility,cloud-cover,high-low,sunrise,sunset,precipitation\fB).
+Default: all fields (\fBwind,feels-like,humidity,pressure,visibility,cloud-cover,high-low,sunrise,sunset,precipitation,precip-now\fB).
 .PP
 The configuration file defaults to \fB~/.config/owmbar/config\fB; set
 \fBXDG_CONFIG_HOME\fB to use a different directory. With \fBlocation=ip\fB,

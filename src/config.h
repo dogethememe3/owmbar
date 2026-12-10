@@ -7,6 +7,7 @@
 /* Tooltip measurement fields, in default display order. */
 enum tooltip_field {
     TOOLTIP_WIND = 0,
+    TOOLTIP_FEELS_LIKE, /* feels-like temperature (current weather) */
     TOOLTIP_HUMIDITY,
     TOOLTIP_PRESSURE,
     TOOLTIP_VISIBILITY,
