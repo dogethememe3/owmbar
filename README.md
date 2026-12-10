@@ -76,7 +76,8 @@ Example:
     # ~/.config/owmbar/config
     api_key=abcdef1234567890
     location=ip
-    # lat=40.7128   # used only when location=manual
+    # used only when location=manual
+    # lat=40.7128
     # lon=-74.0060
 
 ## Format placeholders

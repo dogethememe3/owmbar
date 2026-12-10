@@ -1607,15 +1607,23 @@ static void test_ensure_config(void)
         CHECK(fgets(line, sizeof line, f) != NULL);
         CHECK(strstr(line, "# owmbar configuration") != NULL);
         int saw_timeout = 0, saw_last_updated_format = 0;
+        int inline_comment = 0;
         while (fgets(line, sizeof line, f) != NULL) {
             if (strstr(line, "# timeout=15") != NULL)
                 saw_timeout = 1;
             if (strstr(line, "# last-updated-format=") != NULL)
                 saw_last_updated_format = 1;
+            /* The parser does not strip inline comments, so a trailing
+             * comment on an option line would parse as part of the value
+             * when the line is uncommented. */
+            char *eq = strchr(line, '=');
+            if (eq && strstr(eq, " #"))
+                inline_comment = 1;
         }
         /* All options are listed as placeholders with their default values. */
         CHECK(saw_timeout);
         CHECK(saw_last_updated_format);
+        CHECK(inline_comment == 0);
         fclose(f);
     }
     /* Second call: the file already exists -> 0, no failure. */
