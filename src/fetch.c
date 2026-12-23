@@ -19,11 +19,39 @@
 /* --no-errors: suppress all error output (set by main). */
 int no_errors = 0;
 
-/* Compass points for wind direction */
-static const char *compass[16] = {
-    "N", "NNE", "NE", "ENE", "E", "ESE", "SE", "SSE",
-    "S", "SSW", "SW", "WSW", "W", "WNW", "NW", "NNW"
+/* Wind connectives and 16-point compass words per language; English is the
+ * fallback for unsupported languages. Polish reuses the English
+ * abbreviations. */
+static const struct wind_lang {
+    const char *lang;
+    const char *compass[16];
+    const char *from;  /* "from" in "X m/s from N" */
+    const char *gusts; /* "gusts" in ", gusts X m/s" */
+} wind_langs[] = {
+    {"en", {"N", "NNE", "NE", "ENE", "E", "ESE", "SE", "SSE",
+            "S", "SSW", "SW", "WSW", "W", "WNW", "NW", "NNW"},
+     "from", "gusts"},
+    {"de", {"N", "NNO", "NO", "ONO", "O", "OSO", "SO", "SSO",
+            "S", "SSW", "SW", "WSW", "W", "WNW", "NW", "NNW"},
+     "aus", "Böen"},
+    {"pl", {"N", "NNE", "NE", "ENE", "E", "ESE", "SE", "SSE",
+            "S", "SSW", "SW", "WSW", "W", "WNW", "NW", "NNW"},
+     "z", "porywy"},
+    {"fr", {"N", "NNE", "NE", "ENE", "E", "ESE", "SE", "SSE",
+            "S", "SSO", "SO", "OSO", "O", "ONO", "NO", "NNO"},
+     "de", "rafales"},
 };
+
+/* Find the wind table for the given language, or NULL for unsupported
+ * languages (English is the fallback). */
+static const struct wind_lang *wind_lang_find(const char *lang)
+{
+    for (size_t i = 0; i < sizeof wind_langs / sizeof wind_langs[0]; i++) {
+        if (strcmp(wind_langs[i].lang, lang) == 0)
+            return &wind_langs[i];
+    }
+    return NULL;
+}
 
 static void print_json_escaped(const char *s)
 {
@@ -80,25 +108,30 @@ void emit_error(int plain, const char *reason)
 #define MAX_FETCH_ATTEMPTS 3
 
 /* Format the wind measurement into buf: "speed unit from COMPASS", plus
- * ", gusts X unit" when the API reports gusts. Empty when wind is absent. */
-static void fmt_wind(const struct weather *w, char *buf, size_t n)
+ * ", gusts X unit" when the API reports gusts; connectives and compass
+ * words are localized per lang. Empty when wind is absent. */
+static void fmt_wind(const struct weather *w, char *buf, size_t n, const char *lang)
 {
     if (!w->ok_wind || w->wind <= 0) {
         if (n > 0)
             buf[0] = 0;
         return;
     }
+    const struct wind_lang *wl = wind_lang_find(lang);
+    if (!wl)
+        wl = &wind_langs[0]; /* English fallback */
     /* Clamp the direction to [0, 360) so the compass index is always in
      * range (safe: the parser rejects non-finite numbers). */
     double d = fmod(w->deg, 360.0);
     if (d < 0)
         d += 360.0;
-    int len = snprintf(buf, n, w->ok_deg ? "%.1f %s from %s" : "%.1f %s",
-                       w->wind, w->wind_unit, compass[(int)((d + 11.25) / 22.5) % 16]);
+    int len = snprintf(buf, n, w->ok_deg ? "%.1f %s %s %s" : "%.1f %s",
+                       w->wind, w->wind_unit, wl->from,
+                       wl->compass[(int)((d + 11.25) / 22.5) % 16]);
     /* Append gusts when reported (same unit as the speed); skip if the base
      * string already filled the buffer. */
     if (w->ok_gust && w->gust > 0 && len > 0 && (size_t)len < n)
-        snprintf(buf + len, n - (size_t)len, ", gusts %.1f %s", w->gust, w->wind_unit);
+        snprintf(buf + len, n - (size_t)len, ", %s %.1f %s", wl->gusts, w->gust, w->wind_unit);
 }
 
 /* Precipitation in the last hour (mm): rain.1h + snow.1h, either of which
@@ -254,7 +287,7 @@ void do_fetch(const struct config *cfg, int fahrenheit, int use24)
     if (w.desc[0])
         w.desc[0] = (char)toupper((unsigned char)w.desc[0]);
 
-    fmt_wind(&w, w.wb, sizeof w.wb);
+    fmt_wind(&w, w.wb, sizeof w.wb, lang);
     if (w.ok_hum && w.humidity >= 0 && w.humidity <= 100)
         snprintf(w.hbuf, sizeof w.hbuf, "%d", (int)w.humidity);
     if (w.ok_pres && w.pressure > 0)

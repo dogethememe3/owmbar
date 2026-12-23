@@ -128,6 +128,28 @@ static int field_shown(int field, const struct weather *w,
     }
 }
 
+/* Append API-supplied text with Pango markup characters escaped, so names
+ * and descriptions cannot corrupt the tooltip markup. */
+static int append_pango(char *buf, size_t size, int pos, const char *s)
+{
+    for (; *s; s++) {
+        const char *esc = NULL;
+        switch (*s) {
+        case '&': esc = "&amp;"; break;
+        case '<': esc = "&lt;";  break;
+        case '>': esc = "&gt;";  break;
+        default:  break;
+        }
+        if (esc) {
+            pos = append(buf, size, pos, esc);
+        } else {
+            char c[2] = { *s, 0 };
+            pos = append(buf, size, pos, c);
+        }
+    }
+    return pos;
+}
+
 /* Build the tooltip (description, measurements, last updated and forecast
  * table). No-op when the tooltip is disabled or in plain mode. */
 void build_tooltip(const struct config *cfg, int use24, const struct weather *w,
@@ -142,13 +164,13 @@ void build_tooltip(const struct config *cfg, int use24, const struct weather *w,
     char lang[8];
     resolve_lang(cfg, lang, sizeof lang);
     tl = append(tip, tip_sz, tl, "<b>");
-    tl = append(tip, tip_sz, tl, w->desc[0] ? w->desc : "Unknown");
+    tl = append_pango(tip, tip_sz, tl, w->desc[0] ? w->desc : "Unknown");
     if (w->name[0]) {
         tl = append(tip, tip_sz, tl, " in ");
-        tl = append(tip, tip_sz, tl, w->name);
+        tl = append_pango(tip, tip_sz, tl, w->name);
         if (w->country[0]) {
             tl = append(tip, tip_sz, tl, ", ");
-            tl = append(tip, tip_sz, tl, w->country);
+            tl = append_pango(tip, tip_sz, tl, w->country);
         }
     }
     tl = append(tip, tip_sz, tl, "</b>\n");

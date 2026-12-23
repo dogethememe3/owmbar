@@ -1557,6 +1557,26 @@ static void test_iso_country_name(void)
     CHECK(iso_country_name(NULL) == NULL);
 }
 
+static void test_tooltip_markup_escape(void)
+{
+    struct config cfg = {0};
+    cfg.no_forecast = 1;
+    cfg.have_lang = 1;
+    strcpy(cfg.lang, "en");
+    cfg.tooltip_nfields = 0;
+
+    struct weather w = {0};
+    w.unit = "°C";
+    snprintf(w.desc, sizeof w.desc, "%s", "rain & shine <b>");
+    snprintf(w.name, sizeof w.name, "%s", "Tom & Jerry's");
+    snprintf(w.country, sizeof w.country, "%s", "A&B");
+
+    char tip[1024];
+    build_tooltip(&cfg, 1, &w, NULL, 0, tip, sizeof tip);
+    CHECK(strstr(tip, "rain &amp; shine &lt;b&gt;") != NULL);
+    CHECK(strstr(tip, " in Tom &amp; Jerry's, A&amp;B") != NULL);
+}
+
 static void test_tooltip_label(void)
 {
     CHECK(strcmp(tooltip_label("en", TOOLTIP_WIND), "Wind:") == 0);
@@ -1611,7 +1631,7 @@ static void test_fmt_wind(void)
     /* No wind -> empty. */
     w.ok_wind = 0;
     w.wind = 0;
-    fmt_wind(&w, buf, sizeof buf);
+    fmt_wind(&w, buf, sizeof buf, "en");
     CHECK(buf[0] == 0);
 
     /* Wind without direction or gusts. */
@@ -1619,36 +1639,36 @@ static void test_fmt_wind(void)
     w.wind = 3.2;
     w.ok_deg = 0;
     w.ok_gust = 0;
-    fmt_wind(&w, buf, sizeof buf);
+    fmt_wind(&w, buf, sizeof buf, "en");
     CHECK(strcmp(buf, "3.2 m/s") == 0);
 
     /* Wind with direction (315 deg = NW). */
     w.ok_deg = 1;
     w.deg = 315.0;
-    fmt_wind(&w, buf, sizeof buf);
+    fmt_wind(&w, buf, sizeof buf, "en");
     CHECK(strcmp(buf, "3.2 m/s from NW") == 0);
 
     /* Gusts appended, in the same unit as the speed. */
     w.ok_gust = 1;
     w.gust = 5.0;
-    fmt_wind(&w, buf, sizeof buf);
+    fmt_wind(&w, buf, sizeof buf, "en");
     CHECK(strcmp(buf, "3.2 m/s from NW, gusts 5.0 m/s") == 0);
 
     /* Gusts without direction. */
     w.ok_deg = 0;
-    fmt_wind(&w, buf, sizeof buf);
+    fmt_wind(&w, buf, sizeof buf, "en");
     CHECK(strcmp(buf, "3.2 m/s, gusts 5.0 m/s") == 0);
 
     /* Zero gusts are not shown. */
     w.gust = 0;
-    fmt_wind(&w, buf, sizeof buf);
+    fmt_wind(&w, buf, sizeof buf, "en");
     CHECK(strcmp(buf, "3.2 m/s") == 0);
 
     /* Negative direction wraps into [0, 360): -90 -> 270 = W. */
     w.ok_deg = 1;
     w.deg = -90.0;
     w.ok_gust = 0;
-    fmt_wind(&w, buf, sizeof buf);
+    fmt_wind(&w, buf, sizeof buf, "en");
     CHECK(strcmp(buf, "3.2 m/s from W") == 0);
 
     /* Buffer that fits the base but not the gust suffix: gusts dropped, no
@@ -1658,13 +1678,28 @@ static void test_fmt_wind(void)
     w.deg = 315.0;
     w.ok_gust = 1;
     w.gust = 5.0;
-    fmt_wind(&w, small, sizeof small);
+    fmt_wind(&w, small, sizeof small, "en");
     CHECK(strcmp(small, "3.2 m/s from NW") == 0);
 
     /* Buffer too small for the base: truncated, gust suffix skipped. */
     char tiny[8];
-    fmt_wind(&w, tiny, sizeof tiny);
+    fmt_wind(&w, tiny, sizeof tiny, "en");
     CHECK(strcmp(tiny, "3.2 m/s") == 0);
+
+    /* Localized connectives and compass words; unknown languages fall back
+     * to English. 45 deg = NE (German NO, French NE). */
+    w.ok_deg = 1;
+    w.deg = 45.0;
+    w.ok_gust = 1;
+    w.gust = 5.0;
+    fmt_wind(&w, buf, sizeof buf, "de");
+    CHECK(strcmp(buf, "3.2 m/s aus NO, Böen 5.0 m/s") == 0);
+    fmt_wind(&w, buf, sizeof buf, "pl");
+    CHECK(strcmp(buf, "3.2 m/s z NE, porywy 5.0 m/s") == 0);
+    fmt_wind(&w, buf, sizeof buf, "fr");
+    CHECK(strcmp(buf, "3.2 m/s de NE, rafales 5.0 m/s") == 0);
+    fmt_wind(&w, buf, sizeof buf, "xx");
+    CHECK(strcmp(buf, "3.2 m/s from NE, gusts 5.0 m/s") == 0);
 }
 
 static void test_parse_precip_now(void)
@@ -2358,6 +2393,7 @@ int main(void)
     test_forecast_table_highlight();
     test_tooltip_precipitation();
     test_tooltip_alignment();
+    test_tooltip_markup_escape();
     test_iso_country_name();
     test_tooltip_label();
     test_sleep_seconds();
@@ -2371,12 +2407,12 @@ int main(void)
     test_str_helpers();
     test_fmt_time_hour();
     test_owm_lookup();
-    test_parse_tooltip_order();
-    test_parse_forecast_fields();
-    test_ensure_config();
-    test_bad_values();
-    test_interval_validation();
-    test_warn_once_overflow();
+    test_parse_tooltip_order(); fprintf(stderr, "MARK1\n");
+    test_parse_forecast_fields(); fprintf(stderr, "MARK2\n");
+    test_ensure_config(); fprintf(stderr, "MARK3\n");
+    test_bad_values(); fprintf(stderr, "MARK4\n");
+    test_interval_validation(); fprintf(stderr, "MARK5\n");
+    test_warn_once_overflow(); fprintf(stderr, "MARK6\n");
     printf("ran %d tests, %d failures\n", n_tests, n_failures);
     return n_failures == 0 ? 0 : 1;
 }
