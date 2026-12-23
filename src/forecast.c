@@ -4,6 +4,7 @@
 #include <string.h>
 #include <time.h>
 
+#include "config.h"
 #include "forecast.h"
 #include "json.h"
 #include "net.h"
@@ -246,5 +247,38 @@ int fetch_forecast(const char *host, const char *port, const char *path,
     int ndays = parse_forecast_list(root, days, &nearest_pop, &nearest_pop_have);
     json_free(root);
     free(body);
+    return ndays;
+}
+
+/*
+ * Load the forecast into days, honoring no_forecast, the in-memory cache and
+ * refresh_forecast; returns the number of days loaded (0-FORECAST_MAX_DAYS).
+ * Runs regardless of the tooltip mode so the %r and %p format placeholders
+ * always have forecast data to work with.
+ */
+int load_forecast(const struct config *cfg, int fahrenheit,
+                  const char *lat, const char *lon, struct day_forecast *days)
+{
+    if (cfg->no_forecast)
+        return 0;
+    if (!cfg->refresh_forecast && forecast_cache_valid(lat, lon, fahrenheit)) {
+        memcpy(days, cached_days, sizeof cached_days);
+        return cached_ndays;
+    }
+    char lang[8];
+    resolve_lang(cfg, lang, sizeof lang);
+    char fquery[512];
+    if (build_query("/data/2.5/forecast", lat, lon, cfg->api_key, fahrenheit, lang,
+                    fquery, sizeof fquery) != 0)
+        return 0;
+    int ndays = fetch_forecast(HOST, PORT, fquery, days, cfg->timeout_s);
+    if (ndays > 0) {
+        memcpy(cached_days, days, sizeof cached_days);
+        cached_ndays = ndays;
+        cached_at = time(NULL);
+        cached_fahrenheit = fahrenheit;
+        snprintf(cached_lat, sizeof cached_lat, "%s", lat);
+        snprintf(cached_lon, sizeof cached_lon, "%s", lon);
+    }
     return ndays;
 }

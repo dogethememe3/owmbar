@@ -8,6 +8,7 @@
 #include "config.h"
 #include "country.h"
 #include "fetch.h"
+#include "forecast.h"
 #include "icons.h"
 #include "json.h"
 #include "location.h"
@@ -266,8 +267,12 @@ void do_fetch(const struct config *cfg, int fahrenheit, int use24)
         snprintf(w.tlbuf, sizeof w.tlbuf, "%d%s / %d%s",
                  round_double(w.tmax), unit, round_double(w.tmin), unit);
 
+    /* Loaded before rendering: %r and %p read it even without a tooltip. */
+    struct day_forecast days[FORECAST_MAX_DAYS];
+    int ndays = load_forecast(cfg, fahrenheit, lat, lon, days);
+
     char tip[8192];
-    build_tooltip(cfg, fahrenheit, use24, lat, lon, &w, tip, sizeof tip);
+    build_tooltip(cfg, use24, &w, days, ndays, tip, sizeof tip);
 
     /* Render custom one-line format (wttr.in-style placeholders). */
     char text[1024] = "";

@@ -1184,7 +1184,7 @@ static void test_forecast_table_highlight(void)
 
 static void test_tooltip_precipitation(void)
 {
-    /* Pre-populate the forecast cache so build_tooltip doesn't hit the network. */
+    /* Two days of forecast, passed directly to build_tooltip. */
     struct day_forecast days[2];
     memset(days, 0, sizeof days);
     time_t now_ts = time(NULL);
@@ -1211,13 +1211,6 @@ static void test_tooltip_precipitation(void)
     }
     snprintf(days[1].date, sizeof days[1].date, "%s", tomorrow);
 
-    memcpy(cached_days, days, sizeof days);
-    cached_ndays = 2;
-    cached_at = time(NULL);
-    cached_fahrenheit = 0;
-    snprintf(cached_lat, sizeof cached_lat, "%s", "52.5");
-    snprintf(cached_lon, sizeof cached_lon, "%s", "13.4");
-
     struct config cfg = {0};
     strcpy(cfg.api_key, "abc123");
     cfg.tooltip_nfields = TOOLTIP_NFIELDS;
@@ -1229,25 +1222,25 @@ static void test_tooltip_precipitation(void)
     snprintf(w.desc, sizeof w.desc, "%s", "clear sky");
 
     char tip[4096];
-    build_tooltip(&cfg, 0, 1, "52.5", "13.4", &w, tip, sizeof tip);
+    build_tooltip(&cfg, 1, &w, days, 2, tip, sizeof tip);
     CHECK(strstr(tip, "Precipitation: <b>4 mm</b>") != NULL);
 
     /* The current-weather precipitation field (last hour) renders when set. */
     w.ok_precip_now = 1;
     w.precip_now = 0.34;
-    build_tooltip(&cfg, 0, 1, "52.5", "13.4", &w, tip, sizeof tip);
+    build_tooltip(&cfg, 1, &w, days, 2, tip, sizeof tip);
     CHECK(strstr(tip, "Precipitation (1h): <b>0.3 mm</b>") != NULL);
 
     /* A reported zero is hidden like a missing value. */
     w.precip_now = 0;
-    build_tooltip(&cfg, 0, 1, "52.5", "13.4", &w, tip, sizeof tip);
+    build_tooltip(&cfg, 1, &w, days, 2, tip, sizeof tip);
     CHECK(strstr(tip, "Precipitation (1h)") == NULL);
     w.ok_precip_now = 0;
     w.precip_now = 0;
 
     /* A custom last-updated-format is used in the tooltip. */
     strcpy(cfg.last_updated_format, "%d.%m.%Y %H:%M");
-    build_tooltip(&cfg, 0, 1, "52.5", "13.4", &w, tip, sizeof tip);
+    build_tooltip(&cfg, 1, &w, days, 2, tip, sizeof tip);
     char expected[32];
     (void)strftime(expected, sizeof expected, "%d.%m.%Y %H:%M", &now_tm);
     char *p = strstr(tip, "Last updated: ");
@@ -1257,31 +1250,22 @@ static void test_tooltip_precipitation(void)
     /* A last-updated-format whose result does not fit omits the line
      * instead of rendering uninitialized buffer contents. */
     strcpy(cfg.last_updated_format, "%Y%m%d%H%M%S %Y%m%d%H%M%S %Y");
-    build_tooltip(&cfg, 0, 1, "52.5", "13.4", &w, tip, sizeof tip);
+    build_tooltip(&cfg, 1, &w, days, 2, tip, sizeof tip);
     CHECK(strstr(tip, "Last updated:") == NULL);
 
     /* No precipitation today -> line hidden. */
     for (int b = 0; b < 8; b++)
         days[0].blocks[b].precip = 0;
-    memcpy(cached_days, days, sizeof days);
-    build_tooltip(&cfg, 0, 1, "52.5", "13.4", &w, tip, sizeof tip);
+    build_tooltip(&cfg, 1, &w, days, 2, tip, sizeof tip);
     CHECK(strstr(tip, "Precipitation:") == NULL);
 
     /* Unlisted fields are hidden even when data is present. */
     for (int b = 0; b < 8; b++)
         days[0].blocks[b].precip = 0.5;
-    memcpy(cached_days, days, sizeof days);
     cfg.tooltip_nfields = 1;
     cfg.tooltip_order[0] = TOOLTIP_WIND;
-    build_tooltip(&cfg, 0, 1, "52.5", "13.4", &w, tip, sizeof tip);
+    build_tooltip(&cfg, 1, &w, days, 2, tip, sizeof tip);
     CHECK(strstr(tip, "Precipitation:") == NULL);
-
-    /* Reset so other tests see a clean cache. */
-    cached_ndays = 0;
-    cached_at = 0;
-    cached_fahrenheit = -1;
-    cached_lat[0] = '\0';
-    cached_lon[0] = '\0';
 }
 
 static void test_tooltip_alignment(void)
@@ -1309,7 +1293,7 @@ static void test_tooltip_alignment(void)
     w.sunrise = 1700000000;
 
     char tip[4096];
-    build_tooltip(&cfg, 0, 1, "52.5", "13.4", &w, tip, sizeof tip);
+    build_tooltip(&cfg, 1, &w, NULL, 0, tip, sizeof tip);
     /* The widest rendered label is "Feels like:" (11 chars); shorter
      * labels are right-aligned to that column, values are bold, and the
      * block is monospace, separated from the header by a blank line. */
@@ -1320,14 +1304,14 @@ static void test_tooltip_alignment(void)
 
     /* The field is hidden when the value is unavailable. */
     w.ok_feel = 0;
-    build_tooltip(&cfg, 0, 1, "52.5", "13.4", &w, tip, sizeof tip);
+    build_tooltip(&cfg, 1, &w, NULL, 0, tip, sizeof tip);
     CHECK(strstr(tip, "Feels like:") == NULL);
     CHECK(strstr(tip, "</b>\n\n<span font_family='monospace'>") != NULL);
 
     /* With no field rendered there is no block and no separator: the
      * footer follows the header directly. */
     cfg.tooltip_nfields = 0;
-    build_tooltip(&cfg, 0, 1, "52.5", "13.4", &w, tip, sizeof tip);
+    build_tooltip(&cfg, 1, &w, NULL, 0, tip, sizeof tip);
     CHECK(strstr(tip, "<span") == NULL);
     CHECK(strstr(tip, "</b>\nLast updated:") != NULL);
 }

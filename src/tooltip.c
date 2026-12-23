@@ -7,7 +7,6 @@
 #include "forecast_table.h"
 #include "icons.h"
 #include "json.h"
-#include "net.h"
 #include "str.h"
 #include "time.h"
 #include "tooltip.h"
@@ -131,8 +130,8 @@ static int field_shown(int field, const struct weather *w,
 
 /* Build the tooltip (description, measurements, last updated and forecast
  * table). No-op when the tooltip is disabled or in plain mode. */
-void build_tooltip(const struct config *cfg, int fahrenheit, int use24,
-                   const char *lat, const char *lon, const struct weather *w,
+void build_tooltip(const struct config *cfg, int use24, const struct weather *w,
+                   const struct day_forecast *days, int ndays,
                    char *tip, size_t tip_sz)
 {
     if (cfg->no_tooltip || cfg->plain)
@@ -154,32 +153,6 @@ void build_tooltip(const struct config *cfg, int fahrenheit, int use24,
     }
     tl = append(tip, tip_sz, tl, "</b>\n");
 
-    /* Fetch the forecast (cached) before rendering the measurement fields so
-     * today's precipitation total can be one of them; the table itself is
-     * appended after the fields. */
-    struct day_forecast days[FORECAST_MAX_DAYS];
-    int ndays;
-    if (cfg->no_forecast) {
-        ndays = 0;
-    } else if (!cfg->refresh_forecast && forecast_cache_valid(lat, lon, fahrenheit)) {
-        memcpy(days, cached_days, sizeof days);
-        ndays = cached_ndays;
-    } else {
-        char fquery[512];
-        if (build_query("/data/2.5/forecast", lat, lon, cfg->api_key, fahrenheit, lang,
-                        fquery, sizeof fquery) != 0)
-            ndays = 0;
-        else
-            ndays = fetch_forecast(HOST, PORT, fquery, days, cfg->timeout_s);
-        if (ndays > 0) {
-            memcpy(cached_days, days, sizeof days);
-            cached_ndays = ndays;
-            cached_at = time(NULL);
-            cached_fahrenheit = fahrenheit;
-            snprintf(cached_lat, sizeof cached_lat, "%s", lat);
-            snprintf(cached_lon, sizeof cached_lon, "%s", lon);
-        }
-    }
     if (cfg->forecast_days > 0 && ndays > cfg->forecast_days)
         ndays = cfg->forecast_days;
 

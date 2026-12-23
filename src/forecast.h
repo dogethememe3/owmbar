@@ -48,6 +48,12 @@ extern int nearest_pop_have;
 int forecast_cache_valid(const char *lat, const char *lon, int fahrenheit);
 int fetch_forecast(const char *host, const char *port, const char *path,
                    struct day_forecast *days, int timeout_s);
+struct config;
+/* Load the forecast into days; returns the number of days loaded
+ * (0-FORECAST_MAX_DAYS). Sets nearest_pop/nearest_pop_have for the %r
+ * placeholder. */
+int load_forecast(const struct config *cfg, int fahrenheit,
+                  const char *lat, const char *lon, struct day_forecast *days);
 /* Total precipitation today (mm) from a forecast; *have is set only if the
  * forecast contains today. */
 double forecast_precip_today(const struct day_forecast *days, int ndays,

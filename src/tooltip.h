@@ -26,8 +26,8 @@ struct weather {
     char wb[48], hbuf[16], pbuf[16], vbuf[16], cbuf[16], tlbuf[32];
 };
 
-void build_tooltip(const struct config *cfg, int fahrenheit, int use24,
-                   const char *lat, const char *lon, const struct weather *w,
+void build_tooltip(const struct config *cfg, int use24, const struct weather *w,
+                   const struct day_forecast *days, int ndays,
                    char *tip, size_t tip_sz);
 void render_text(const struct config *cfg, int use24, const struct weather *w,
                  char *text, size_t text_sz);
