@@ -568,6 +568,7 @@ static void test_forecast_parse(void)
         CHECK(ndays == 2); /* only the complete days 1 and 2 */
         CHECK(nearest_pop_have == 1);
         CHECK(nearest_pop == 0.4);
+        CHECK(nearest_dew_have == 0); /* the synthetic blocks have no dew point */
         CHECK(strcmp(days[0].date, "2026-12-04") == 0);
         CHECK(days[0].nblocks == 8);
         CHECK(days[0].ok_tmax && days[0].ok_tmin);
@@ -720,8 +721,13 @@ static void test_forecast_fixture(void)
     struct day_forecast days[FORECAST_MAX_DAYS];
     nearest_pop = -1.0;
     nearest_pop_have = 0;
+    nearest_dew = -999.0;
+    nearest_dew_have = 0;
     int ndays = parse_forecast_list(root, days, &nearest_pop, &nearest_pop_have);
     CHECK(ndays >= 1 && ndays <= FORECAST_MAX_DAYS);
+    /* The fixture's first block reports a dew point. */
+    CHECK(nearest_dew_have == 1);
+    CHECK(nearest_dew == -0.73);
 
     /* The fixture must contain precipitation, otherwise the per-block
      * precipitation checks below would be vacuous. */
@@ -1545,6 +1551,32 @@ static void test_warn_once_overflow(void)
     remove(path);
 }
 
+static void test_tooltip_aqi(void)
+{
+    struct config cfg = {0};
+    cfg.no_forecast = 1;
+    cfg.have_lang = 1;
+    strcpy(cfg.lang, "en");
+    cfg.tooltip_nfields = TOOLTIP_NFIELDS;
+    for (int i = 0; i < TOOLTIP_NFIELDS; i++)
+        cfg.tooltip_order[i] = i;
+
+    struct weather w = {0};
+    w.unit = "°C";
+    snprintf(w.desc, sizeof w.desc, "%s", "clear sky");
+    w.ok_aqi = 1;
+    w.aqi = 2;
+
+    char tip[1024];
+    build_tooltip(&cfg, 1, &w, NULL, 0, tip, sizeof tip);
+    CHECK(strstr(tip, "Air quality: <b>2</b>") != NULL);
+
+    /* Unavailable AQI hides the line like other missing fields. */
+    w.ok_aqi = 0;
+    build_tooltip(&cfg, 1, &w, NULL, 0, tip, sizeof tip);
+    CHECK(strstr(tip, "Air quality:") == NULL);
+}
+
 static void test_iso_country_name(void)
 {
     CHECK(strcmp(iso_country_name("PL"), "Poland") == 0);
@@ -1853,6 +1885,19 @@ static void test_render_text(void)
     strcpy(cfg.format, "%m");
     render_text(&cfg, 1, &w, text, sizeof text);
     CHECK(strcmp(text, "18°C / 14°C") == 0);
+
+    strcpy(cfg.format, "%a");
+    w.ok_aqi = 1;
+    w.aqi = 2;
+    render_text(&cfg, 1, &w, text, sizeof text);
+    CHECK(strcmp(text, "2") == 0);
+
+    strcpy(cfg.format, "%d");
+    nearest_dew_have = 1;
+    nearest_dew = -2.6;
+    render_text(&cfg, 1, &w, text, sizeof text);
+    CHECK(strcmp(text, "-3°C") == 0);
+    nearest_dew_have = 0;
 
     strcpy(cfg.format, "%u");
     render_text(&cfg, 1, &w, text, sizeof text);
@@ -2242,6 +2287,10 @@ static void test_parse_tooltip_order(void)
     CHECK(parse_tooltip_order("wind,humidity", order, &nfields, NULL, 0) == 0);
     CHECK(nfields == 2 && order[0] == TOOLTIP_WIND && order[1] == TOOLTIP_HUMIDITY);
 
+    /* air-quality is a known field. */
+    CHECK(parse_tooltip_order("air-quality", order, &nfields, NULL, 0) == 0);
+    CHECK(nfields == 1 && order[0] == TOOLTIP_AQI);
+
     /* Unknown field -> error, and the offending field is reported. */
     CHECK(parse_tooltip_order("bogus", order, &nfields, bad, sizeof bad) == -1);
     CHECK(strcmp(bad, "bogus") == 0);
@@ -2394,6 +2443,7 @@ int main(void)
     test_tooltip_precipitation();
     test_tooltip_alignment();
     test_tooltip_markup_escape();
+    test_tooltip_aqi();
     test_iso_country_name();
     test_tooltip_label();
     test_sleep_seconds();
@@ -2407,12 +2457,12 @@ int main(void)
     test_str_helpers();
     test_fmt_time_hour();
     test_owm_lookup();
-    test_parse_tooltip_order(); fprintf(stderr, "MARK1\n");
-    test_parse_forecast_fields(); fprintf(stderr, "MARK2\n");
-    test_ensure_config(); fprintf(stderr, "MARK3\n");
-    test_bad_values(); fprintf(stderr, "MARK4\n");
-    test_interval_validation(); fprintf(stderr, "MARK5\n");
-    test_warn_once_overflow(); fprintf(stderr, "MARK6\n");
+    test_parse_tooltip_order();
+    test_parse_forecast_fields();
+    test_ensure_config();
+    test_bad_values();
+    test_interval_validation();
+    test_warn_once_overflow();
     printf("ran %d tests, %d failures\n", n_tests, n_failures);
     return n_failures == 0 ? 0 : 1;
 }

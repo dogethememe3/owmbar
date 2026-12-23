@@ -23,6 +23,8 @@ char cached_lat[32] = "", cached_lon[32] = "";
  * so it cannot be read from cached_days. */
 double nearest_pop = 0.0;
 int nearest_pop_have = 0;
+double nearest_dew = 0.0;
+int nearest_dew_have = 0;
 
 /* Whether the cached forecast may be reused: fresh enough (the API's grid
  * updates every 3 hours) and for the same location and units. */
@@ -181,6 +183,7 @@ static int parse_forecast_list(const struct json_value *root,
                 if (mn && mn->type == JSON_OBJECT) {
                     json_obj_num(mn, "feels_like", &blk->feels_like);
                     json_obj_num(mn, "humidity", &blk->humidity);
+                    blk->ok_dew = json_obj_num(mn, "dew_point", &blk->dew) == 0;
                 }
                 snprintf(blk->icon, sizeof blk->icon, "%s", icon ? icon : "");
                 all[i].nblocks++;
@@ -188,12 +191,14 @@ static int parse_forecast_list(const struct json_value *root,
         }
     }
 
-    /* Capture the nearest block's rain chance. The nearest block is the first
-     * block of the earliest day, which the cache may drop if it is a partial
-     * day, so it cannot be read from `days` later. */
+    /* Capture the nearest block's rain chance and dew point. The nearest
+     * block is the first block of the earliest day, which the cache may drop
+     * if it is a partial day, so it cannot be read from `days` later. */
     if (all[0].nblocks > 0) {
         *pop = all[0].blocks[0].pop;
         *pop_have = 1;
+        nearest_dew = all[0].blocks[0].dew;
+        nearest_dew_have = all[0].blocks[0].ok_dew;
     }
 
     /* Daily high/low: max/min of the block temperatures for that day (the
@@ -236,6 +241,7 @@ int fetch_forecast(const char *host, const char *port, const char *path,
     /* Reset the nearest-block rain chance; it is set below only on success. */
     char *body;
     nearest_pop_have = 0;
+    nearest_dew_have = 0;
     if (fetch_json(host, port, path, &body, NULL, timeout_s) != 0)
         return 0;
 

@@ -4,6 +4,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 
 #include "config.h"
 #include "country.h"
@@ -158,6 +159,53 @@ static void parse_precip_now(const struct json_value *root, struct weather *w)
     }
 }
 
+/* Air quality index (1-5) from /data/2.5/air_pollution, with an in-memory
+ * cache: the pollution grid is coarse, so refetch no more often than the
+ * forecast cache. Best-effort: failures simply leave the field hidden. */
+static int aqi_cached = -1;
+static time_t aqi_at = 0;
+static char aqi_lat[32] = "", aqi_lon[32] = "";
+
+static int fetch_air_quality(const char *api_key, const char *lat, const char *lon,
+                             int timeout_s, int *aqi)
+{
+    if (aqi_cached >= 0 && time(NULL) - aqi_at < FORECAST_CACHE_TTL &&
+        strcmp(aqi_lat, lat) == 0 && strcmp(aqi_lon, lon) == 0) {
+        *aqi = aqi_cached;
+        return 0;
+    }
+    char query[512];
+    if (build_query("/data/2.5/air_pollution", lat, lon, api_key, 0, "",
+                    query, sizeof query) != 0)
+        return -1;
+    char *body = NULL;
+    if (fetch_json(HOST, PORT, query, &body, NULL, timeout_s) != 0)
+        return -1;
+    int rc = -1;
+    struct json_value *root = NULL;
+    if (json_parse(body, strlen(body), &root) == 0) {
+        const struct json_value *list = json_obj_get(root, "list");
+        if (list && list->type == JSON_ARRAY && list->nitems > 0) {
+            const struct json_value *m = json_obj_get(list->items[0], "main");
+            double v;
+            if (m && json_obj_num(m, "aqi", &v) == 0) {
+                int a = round_double(v);
+                if (a >= 1 && a <= 5) {
+                    *aqi = a;
+                    aqi_cached = a;
+                    aqi_at = time(NULL);
+                    snprintf(aqi_lat, sizeof aqi_lat, "%s", lat);
+                    snprintf(aqi_lon, sizeof aqi_lon, "%s", lon);
+                    rc = 0;
+                }
+            }
+        }
+        json_free(root);
+    }
+    free(body);
+    return rc;
+}
+
 /* Fetch from the API and print one line of JSON (success or error). */
 void do_fetch(const struct config *cfg, int fahrenheit, int use24)
 {
@@ -300,9 +348,15 @@ void do_fetch(const struct config *cfg, int fahrenheit, int use24)
         snprintf(w.tlbuf, sizeof w.tlbuf, "%d%s / %d%s",
                  round_double(w.tmax), unit, round_double(w.tmin), unit);
 
-    /* Loaded before rendering: %r and %p read it even without a tooltip. */
+    /* Load the forecast before rendering: %r and %p read it even without a tooltip. */
     struct day_forecast days[FORECAST_MAX_DAYS];
     int ndays = load_forecast(cfg, fahrenheit, lat, lon, days);
+
+    int aqi = -1;
+    if (fetch_air_quality(cfg->api_key, lat, lon, cfg->timeout_s, &aqi) == 0) {
+        w.ok_aqi = 1;
+        w.aqi = aqi;
+    }
 
     char tip[8192];
     build_tooltip(cfg, use24, &w, days, ndays, tip, sizeof tip);

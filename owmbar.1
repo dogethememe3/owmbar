@@ -133,8 +133,9 @@ placeholders: \fB%c\fB (icon), \fB%C\fB (condition text), \fB%t\fB (temperature)
 \fB%f\fB (feels-like temperature), \fB%h\fB (humidity), \fB%w\fB (wind),
 \fB%P\fB (pressure), \fB%l\fB (location), \fB%S\fB/\fB%s\fB (sunrise/sunset),
 \fB%v\fB (visibility), \fB%k\fB (cloud cover), \fB%m\fB (high/low),
-\fB%p\fB (today's total precipitation), \fB%r\fB (rain chance for the next
-3 hours, or N/A when there is no forecast data), \fB%u\fB (last update).
+\fB%d\fB (dew point for the next 3 hours), \fB%p\fB (today's total precipitation), \fB%r\fB (rain chance for the next
+3 hours, or N/A when there is no forecast data), \fB%a\fB (air quality index 1-5),
+\fB%u\fB (last update).
 Unknown placeholders are kept as-is, missing data renders empty.
 Default: temperature display (no format).
 .TP
@@ -156,7 +157,7 @@ Do not show the tooltip (and skip fetching the forecast).
 .B \-\-tooltip-order LIST
 Comma-separated list of tooltip fields in display order (e.g. \fBwind,humidity,pressure\fB).
 Unlisted fields are hidden; empty hides all measurement lines.
-Default: all fields (\fBwind,feels-like,humidity,pressure,visibility,cloud-cover,high-low,sunrise,sunset,precipitation,precip-now\fB).
+Default: all fields (\fBwind,feels-like,humidity,pressure,visibility,cloud-cover,high-low,sunrise,sunset,precipitation,precip-now,air-quality\fB).
 .TP
 .B \-\-forecast-fields LIST
 Comma-separated list of per-block metrics appended to each forecast cell
@@ -277,7 +278,7 @@ Empty (default) renders the standard temperature display.
 .B tooltip-order
 Comma-separated list of tooltip fields in display order (e.g. \fBwind,humidity,pressure\fB).
 Unlisted fields are hidden; empty hides all measurement lines.
-Default: all fields (\fBwind,feels-like,humidity,pressure,visibility,cloud-cover,high-low,sunrise,sunset,precipitation,precip-now\fB).
+Default: all fields (\fBwind,feels-like,humidity,pressure,visibility,cloud-cover,high-low,sunrise,sunset,precipitation,precip-now,air-quality\fB).
 .PP
 The configuration file defaults to \fB~/.config/owmbar/config\fB; set
 \fBXDG_CONFIG_HOME\fB to use a different directory. With \fBlocation=ip\fB,

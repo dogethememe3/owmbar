@@ -17,6 +17,8 @@ struct forecast_block {
     struct tm tmt;
     double temp;
     double pop; /* probability of precipitation (0-1) */
+    double dew; /* dew point (same unit as temp) */
+    int ok_dew; /* 1 when the API reported a dew point for this block */
     double precip; /* precipitation amount (mm) */
     double wind; /* wind speed (m/s) */
     double gust; /* wind gust (m/s) */
@@ -44,6 +46,9 @@ extern char cached_lat[32], cached_lon[32];
 /* Rain chance (0-1) of the nearest forecast block, captured at fetch time. */
 extern double nearest_pop;
 extern int nearest_pop_have;
+/* Dew point of the nearest forecast block, captured at fetch time. */
+extern double nearest_dew;
+extern int nearest_dew_have;
 
 int forecast_cache_valid(const char *lat, const char *lon, int fahrenheit);
 int fetch_forecast(const char *host, const char *port, const char *path,

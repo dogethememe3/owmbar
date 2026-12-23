@@ -19,47 +19,47 @@ static const struct tooltip_lang {
 } tooltip_labels[] = {
     {"de", {"Wind:", "Gefühlt:", "Luftfeuchtigkeit:", "Luftdruck:", "Sichtweite:",
             "Bewölkung:", "Hoch/Tief:", "Sonnenaufgang:", "Sonnenuntergang:",
-            "Niederschlag:", "Niederschlag (1h):"},
+            "Niederschlag:", "Niederschlag (1h):", "Luftqualität:"},
      "Letzte Aktualisierung:"},
     {"pl", {"Wiatr:", "Odczuwalna:", "Wilgotność:", "Ciśnienie:", "Widoczność:",
             "Przykrycie chmurami:", "Maks./Min.", "Wschód", "Zachód",
-            "Opad:", "Opad (1h):"},
+            "Opad:", "Opad (1h):", "Jakość powietrza:"},
      "Ostatnia aktualizacja:"},
     {"fr", {"Vent:", "Ressenti:", "Humidité:", "Pression:", "Visibilité:",
-            "Nuages:", "Max/Min:", "Lever du soleil:", "Coucher du soleil:",
-            "Précipitations:", "Précipitations (1h):"},
+            "Nuages:", "Max/Min.", "Lever du soleil:", "Coucher du soleil:",
+            "Précipitations:", "Précipitations (1h):", "Qualité de l'air:"},
      "Dernière mise à jour:"},
     {"ru", {"Ветер:", "Ощущается:", "Влажность:", "Давление:", "Видимость:",
             "Облачность:", "Макс/Мин.", "Восход:", "Заход:",
-            "Осадки:", "Осадки (1h):"},
+            "Осадки:", "Осадки (1h):", "Качество воздуха:"},
      "Последнее обновление:"},
     {"uk", {"Вітер:", "Відчувається:", "Вологість:", "Тиск:", "Видимість:",
             "Хмари:", "Макс/Мін.", "Схід:", "Захід:",
-            "Опади:", "Опади (1h):"},
+            "Опади:", "Опади (1h):", "Якість повітря:"},
      "Останнє оновлення:"},
     {"cs", {"Vět:", "Pocitově:", "Vlhkost:", "Tlak:", "Viditelnost:",
             "Obloha:", "Max/Min.", "Východ:", "Západ:",
-            "Úpluv:", "Úpluv (1h):"},
+            "Úpluv:", "Úpluv (1h):", "Kvalita ovzduší:"},
      "Poslední aktualizace:"},
     {"sk", {"Vetr:", "Pocitovo:", "Vlhkosť:", "Tlak:", "Viditeľnosť:",
             "Obloha:", "Max/Min.", "Východ:", "Západ:",
-            "Úpluv:", "Úpluv (1h):"},
+            "Úpluv:", "Úpluv (1h):", "Kvalita ovzdušia:"},
      "Posledná aktualizácia:"},
     {"hu", {"Szél:", "Hőérzet:", "Páratartalom:", "Légnyomás:", "Láthatóság:",
             "Felhőzet:", "Max/Min.", "Napkelte", "Napnyugta",
-            "Csapadék:", "Csapadék (1h):"},
+            "Csapadék:", "Csapadék (1h):", "Levegőminőség:"},
      "Frissítve:"},
     {"it", {"Vento:", "Percepita:", "Umidità:", "Pressione:", "Visibilità:",
             "Nuvolosità:", "Max/Min.", "Alba:", "Tramonto:",
-            "Precipitazioni:", "Precipitazioni (1h):"},
+            "Precipitazioni:", "Precipitazioni (1h):", "Qualità dell'aria:"},
      "Ultimo aggiornamento:"},
     {"es", {"Viento:", "Sensación:", "Humedad:", "Presión:", "Visibilidad:",
             "Nubosidad:", "Máx/Mín.", "Amanecer:", "Atardecer:",
-            "Precipitación:", "Precipitación (1h):"},
+            "Precipitación:", "Precipitación (1h):", "Calidad del aire:"},
      "Última actualización:"},
     {"nl", {"Wind:", "Voelt als:", "Luchtvochtigheid:", "Luchtdruk:", "Zichtbaarheid:",
             "Bewolking:", "Hoog/Laag:", "Zonopgang:", "Zonsondergang:",
-            "Neerslag:", "Neerslag (1h):"},
+            "Neerslag:", "Neerslag (1h):", "Luchtkwaliteit:"},
      "Laatste update:"},
 };
 
@@ -80,7 +80,8 @@ const char *tooltip_label(const char *lang, int field)
 {
     static const char *const en[TOOLTIP_NFIELDS] = {
         "Wind:", "Feels like:", "Humidity:", "Pressure:", "Visibility:", "Cloud cover:",
-        "High/Low:", "Sunrise:", "Sunset:", "Precipitation:", "Precipitation (1h):"
+        "High/Low:", "Sunrise:", "Sunset:", "Precipitation:", "Precipitation (1h):",
+        "Air quality:"
     };
     if (field < 0 || field >= TOOLTIP_NFIELDS)
         return "";
@@ -123,6 +124,8 @@ static int field_shown(int field, const struct weather *w,
         return have_precip_today && precip_today > 0;
     case TOOLTIP_PRECIP_NOW:
         return w->ok_precip_now && w->precip_now > 0;
+    case TOOLTIP_AQI:
+        return w->ok_aqi && w->aqi >= 1 && w->aqi <= 5;
     default:
         return 0;
     }
@@ -250,6 +253,10 @@ void build_tooltip(const struct config *cfg, int use24, const struct weather *w,
                 tl = append(tip, tip_sz, tl, tbuf);
                 tl = append(tip, tip_sz, tl, " mm");
                 break;
+            case TOOLTIP_AQI:
+                snprintf(tbuf, sizeof tbuf, "%d", w->aqi);
+                tl = append(tip, tip_sz, tl, tbuf);
+                break;
             default:
                 break;
             }
@@ -357,6 +364,14 @@ void render_text(const struct config *cfg, int use24, const struct weather *w,
                         fmt_mm(w->precip_now, qbuf, sizeof qbuf);
                         FMT_APPEND("%s mm", qbuf);
                     }
+                    break;
+                case 'a':
+                    if (w->ok_aqi && w->aqi >= 1 && w->aqi <= 5)
+                        FMT_APPEND("%d", w->aqi);
+                    break;
+                case 'd':
+                    if (nearest_dew_have)
+                        FMT_APPEND("%d%s", round_double(nearest_dew), w->unit);
                     break;
                 case 'r':
                     /* Show the chance when forecast data is present (a dry
