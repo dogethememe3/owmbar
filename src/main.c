@@ -45,6 +45,7 @@
 
 #include "config.h"
 #include "fetch.h"
+#include "location.h"
 #include "main.h"
 
 static void usage(void)
@@ -463,6 +464,8 @@ int main(int argc, char **argv)
                 reason = "missing or invalid lat in config file";
             else if (!cfg.have_lon || !is_number(cfg.lon))
                 reason = "missing or invalid lon in config file";
+            else if (!location_coords_valid(cfg.lat, cfg.lon))
+                reason = "lat/lon out of range in config file";
         }
         double eff_interval = (interval >= 0) ? interval
                             : (reason == NULL) ? cfg.interval : 3600.0;

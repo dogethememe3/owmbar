@@ -28,7 +28,7 @@ struct ip_provider {
 /* Both lat and lon are finite numbers within the valid coordinate ranges
  * (lat in [-90,90], lon in [-180,180])? Out-of-range values are rejected so
  * the API never receives them, matching parse_num_pair. */
-static int coords_valid(const char *lat, const char *lon)
+int location_coords_valid(const char *lat, const char *lon)
 {
     char *end;
     double lat_v = strtod(lat, &end);
@@ -59,7 +59,7 @@ static int parse_loc(const struct json_value *root, char *lat, size_t lat_sz,
     lat[lat_len] = 0;
     memcpy(lon, comma + 1, lon_len);
     lon[lon_len] = 0;
-    return coords_valid(lat, lon) ? 0 : -1;
+    return location_coords_valid(lat, lon) ? 0 : -1;
 }
 
 /* Parse "latitude"/"longitude" as JSON numbers. */
@@ -117,7 +117,7 @@ static int parse_hackmyip(const struct json_value *root, char *lat, size_t lat_s
         return -1;
     const char *lat_s = json_obj_str(location, "latitude");
     const char *lon_s = json_obj_str(location, "longitude");
-    if (!lat_s || !lon_s || !coords_valid(lat_s, lon_s))
+    if (!lat_s || !lon_s || !location_coords_valid(lat_s, lon_s))
         return -1;
     if (snprintf(lat, lat_sz, "%s", lat_s) >= (int)lat_sz)
         return -1;
@@ -297,6 +297,8 @@ int resolve_location(const struct config *cfg, char *lat, size_t lat_sz,
     } else {
         snprintf(lat, lat_sz, "%s", cfg->lat);
         snprintf(lon, lon_sz, "%s", cfg->lon);
+        if (!location_coords_valid(lat, lon))
+            return -1;
     }
     return 0;
 }
