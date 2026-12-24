@@ -36,7 +36,10 @@ struct config {
     char lat[32];
     char lon[32];
     int have_key, have_lat, have_lon;
-    int location_ip; /* 1 = resolve from IP (default), 0 = use lat/lon */
+    int location_ip; /* 1 = resolve from IP (default), 0 = manual/city */
+    int location_city; /* 1 = resolve city name via the geocoding API */
+    char city[128];   /* city name for location=city */
+    int have_city;    /* 1 = city set in config file or on the CLI */
     char location_providers[128]; /* comma-separated IP geolocation providers,
                                      tried in order (default: "ipinfo") */
     int fahrenheit;  /* 1 = fahrenheit, 0 = celsius (default) */

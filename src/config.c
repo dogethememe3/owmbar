@@ -203,10 +203,17 @@ int load_config(const char *path, struct config *cfg)
             if (copy_cfg_value(p, val, cfg->lon, sizeof cfg->lon) == 0)
                 cfg->have_lon = 1;
         } else if (strcmp(p, "location") == 0) {
-            if (strcmp(val, "manual") == 0)
+            if (strcmp(val, "manual") == 0) {
                 cfg->location_ip = 0;
-            else if (strcmp(val, "ip") != 0)
+                cfg->location_city = 0;
+            } else if (strcmp(val, "city") == 0) {
+                cfg->location_ip = 0;
+                cfg->location_city = 1;
+            } else if (strcmp(val, "ip") != 0)
                 warn_bad_value(p, val);
+        } else if (strcmp(p, "city") == 0) {
+            if (copy_cfg_value(p, val, cfg->city, sizeof cfg->city) == 0)
+                cfg->have_city = 1;
         } else if (strcmp(p, "location-providers") == 0) {
             /* Comma-separated list of IP geolocation providers, tried in
              * order; only known provider names are accepted. */
@@ -332,6 +339,9 @@ int ensure_config(const char *path)
         "# Put your OpenWeatherMap API key in api_key.\n"
         "api_key=\n"
         "location=ip\n"
+        "# location=city resolves a city name via the geocoding API:\n"
+        "# location=city\n"
+        "# city=New York\n"
         "# available providers: ipinfo,ip-info,ipdata,openipdata,hackmyip,ipaddress-you,ipadresimne\n"
         "# location-providers=ipinfo\n"
         "# lat=\n"
