@@ -1571,7 +1571,7 @@ static void test_tooltip_aqi(void)
 
     char tip[1024];
     build_tooltip(&cfg, 1, &w, NULL, 0, tip, sizeof tip);
-    CHECK(strstr(tip, "Air quality: <b>Fair 12.3 µg/m³</b>") != NULL);
+    CHECK(strstr(tip, "Air quality: <b>12.3 µg/m³ (Fair)</b>") != NULL);
 
     /* Without a PM2.5 concentration only the level name is shown. */
     w.ok_pm25 = 0;
@@ -1899,7 +1899,7 @@ static void test_render_text(void)
     w.ok_pm25 = 1;
     w.pm25 = 12.34;
     render_text(&cfg, 1, &w, text, sizeof text);
-    CHECK(strcmp(text, "Fair 12.3 µg/m³") == 0);
+    CHECK(strcmp(text, "12.3 µg/m³ (Fair)") == 0);
 
     strcpy(cfg.format, "%A");
     render_text(&cfg, 1, &w, text, sizeof text);

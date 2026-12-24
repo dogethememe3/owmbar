@@ -99,12 +99,12 @@ const char *tooltip_last_updated(const char *lang)
 /* OWM air quality level names for index values 1-5. */
 static const char *const aqi_levels[] = {"Good", "Fair", "Moderate", "Poor", "Very poor"};
 
-/* Render the air quality value: the level name, plus the PM2.5 concentration
- * in µg/m³ when available (e.g. "Fair 12.3 µg/m³"). */
+/* Render the air quality value: the PM2.5 concentration in µg/m³ with the
+ * level name in parentheses when available (e.g. "12.3 µg/m³ (Fair)"). */
 static void fmt_aqi(const struct weather *w, char *out, size_t n)
 {
     if (w->ok_pm25 && w->pm25 >= 0)
-        snprintf(out, n, "%s %.1f µg/m³", aqi_levels[w->aqi - 1], w->pm25);
+        snprintf(out, n, "%.1f µg/m³ (%s)", w->pm25, aqi_levels[w->aqi - 1]);
     else
         snprintf(out, n, "%s", aqi_levels[w->aqi - 1]);
 }
