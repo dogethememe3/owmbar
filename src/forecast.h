@@ -58,6 +58,10 @@ int forecast_cache_valid(const char *lat, const char *lon, int fahrenheit);
 int fetch_forecast(const char *host, const char *port, const char *path,
                    struct day_forecast *days, int timeout_s);
 struct config;
+/* Is a cached location entry (keyed by at/lat/lon) still fresh and matching
+ * the requested location? Used by both the forecast and air quality caches. */
+int loc_cache_valid(time_t at, const char *clat, const char *clon,
+                    const char *lat, const char *lon, int ttl_s);
 /* Load the forecast into days; returns the number of days loaded
  * (0-FORECAST_MAX_DAYS). Sets nearest_pop/nearest_pop_have for the %r
  * placeholder. */

@@ -172,8 +172,7 @@ static int fetch_air_quality(const char *api_key, const char *lat, const char *l
                              int timeout_s, int *aqi, double *pm25)
 {
     *pm25 = -1;
-    if (aqi_cached >= 0 && time(NULL) - aqi_at < FORECAST_CACHE_TTL &&
-        strcmp(aqi_lat, lat) == 0 && strcmp(aqi_lon, lon) == 0) {
+    if (loc_cache_valid(aqi_at, aqi_lat, aqi_lon, lat, lon, FORECAST_CACHE_TTL)) {
         *aqi = aqi_cached;
         *pm25 = pm25_cached;
         return 0;

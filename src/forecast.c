@@ -26,13 +26,22 @@ int nearest_pop_have = 0;
 double nearest_dew = 0.0;
 int nearest_dew_have = 0;
 
+/* Whether the cached location entry is fresh enough and matches the requested
+ * location; an empty cached lat marks the entry as unset. */
+int loc_cache_valid(time_t at, const char *clat, const char *clon,
+                    const char *lat, const char *lon, int ttl_s)
+{
+    return clat[0] != 0 && time(NULL) - at < ttl_s &&
+           strcmp(clat, lat) == 0 && strcmp(clon, lon) == 0;
+}
+
 /* Whether the cached forecast may be reused: fresh enough (the API's grid
  * updates every 3 hours) and for the same location and units. */
 int forecast_cache_valid(const char *lat, const char *lon, int fahrenheit)
 {
-    return time(NULL) - cached_at < FORECAST_CACHE_TTL && cached_ndays > 0 &&
-           cached_fahrenheit == fahrenheit &&
-           strcmp(cached_lat, lat) == 0 && strcmp(cached_lon, lon) == 0;
+    return cached_ndays > 0 && cached_fahrenheit == fahrenheit &&
+           loc_cache_valid(cached_at, cached_lat, cached_lon, lat, lon,
+                           FORECAST_CACHE_TTL);
 }
 
 /* Total precipitation today (mm), summed from the forecast's 3-hour blocks.
