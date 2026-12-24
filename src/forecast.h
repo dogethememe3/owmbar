@@ -61,7 +61,7 @@ struct config;
 /* Load the forecast into days; returns the number of days loaded
  * (0-FORECAST_MAX_DAYS). Sets nearest_pop/nearest_pop_have for the %r
  * placeholder. */
-int load_forecast(const struct config *cfg, int fahrenheit,
+int load_forecast(const struct config *cfg, int fahrenheit, const char *lang,
                   const char *lat, const char *lon, struct day_forecast *days);
 /* Total precipitation today (mm) from a forecast; *have is set only if the
  * forecast contains today. */

@@ -109,6 +109,12 @@ static void fmt_aqi(const struct weather *w, char *out, size_t n)
         snprintf(out, n, "%s", aqi_levels[w->aqi - 1]);
 }
 
+/* AQI data present and a valid OWM 1-5 index? */
+static int aqi_valid(const struct weather *w)
+{
+    return w->ok_aqi && w->aqi >= 1 && w->aqi <= 5;
+}
+
 /* Whether a tooltip field has data worth rendering; the width pre-pass and
  * the render loop both consult this so they agree on which lines appear. */
 static int field_shown(int field, const struct weather *w,
@@ -138,7 +144,7 @@ static int field_shown(int field, const struct weather *w,
     case TOOLTIP_PRECIP_NOW:
         return w->ok_precip_now && w->precip_now > 0;
     case TOOLTIP_AQI:
-        return w->ok_aqi && w->aqi >= 1 && w->aqi <= 5;
+        return aqi_valid(w);
     default:
         return 0;
     }
@@ -379,14 +385,14 @@ void render_text(const struct config *cfg, int use24, const struct weather *w,
                     }
                     break;
                 case 'a':
-                    if (w->ok_aqi && w->aqi >= 1 && w->aqi <= 5) {
+                    if (aqi_valid(w)) {
                         char abuf[32];
                         fmt_aqi(w, abuf, sizeof abuf);
                         FMT_APPEND("%s", abuf);
                     }
                     break;
                 case 'A':
-                    if (w->ok_aqi && w->aqi >= 1 && w->aqi <= 5)
+                    if (aqi_valid(w))
                         FMT_APPEND("%s", aqi_levels[w->aqi - 1]);
                     break;
                 case 'd':

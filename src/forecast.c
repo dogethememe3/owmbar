@@ -262,7 +262,7 @@ int fetch_forecast(const char *host, const char *port, const char *path,
  * Runs regardless of the tooltip mode so the %r and %p format placeholders
  * always have forecast data to work with.
  */
-int load_forecast(const struct config *cfg, int fahrenheit,
+int load_forecast(const struct config *cfg, int fahrenheit, const char *lang,
                   const char *lat, const char *lon, struct day_forecast *days)
 {
     if (cfg->no_forecast)
@@ -271,8 +271,6 @@ int load_forecast(const struct config *cfg, int fahrenheit,
         memcpy(days, cached_days, sizeof cached_days);
         return cached_ndays;
     }
-    char lang[8];
-    resolve_lang(cfg, lang, sizeof lang);
     char fquery[512];
     if (build_query("/data/2.5/forecast", lat, lon, cfg->api_key, fahrenheit, lang,
                     fquery, sizeof fquery) != 0)

@@ -362,7 +362,7 @@ void do_fetch(const struct config *cfg, int fahrenheit, int use24)
 
     /* Load the forecast before rendering: %r and %p read it even without a tooltip. */
     struct day_forecast days[FORECAST_MAX_DAYS];
-    int ndays = load_forecast(cfg, fahrenheit, lat, lon, days);
+    int ndays = load_forecast(cfg, fahrenheit, lang, lat, lon, days);
 
     int aqi = -1;
     double pm25 = -1;
