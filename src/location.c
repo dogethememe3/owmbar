@@ -274,7 +274,68 @@ static int load_location_cache(char *lat, size_t lat_sz, char *lon, size_t lon_s
     snprintf(lon, lon_sz, "%s", comma + 1);
     return 0;
 }
-/* Resolve the location (from IP or config) into lat/lon buffers.
+/* Percent-encode s for a query string value (unreserved characters pass
+ * through); returns 0 on success, -1 if the result would not fit. */
+static int url_encode(const char *s, char *out, size_t n)
+{
+    static const char hex[] = "0123456789ABCDEF";
+    size_t o = 0;
+    for (; *s; s++) {
+        unsigned char c = (unsigned char)*s;
+        int unreserved = (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') ||
+                         (c >= '0' && c <= '9') || c == '-' || c == '.' ||
+                         c == '_' || c == '~';
+        if (o + (unreserved ? 1 : 3) + 1 > n)
+            return -1;
+        if (unreserved) {
+            out[o++] = (char)c;
+        } else {
+            out[o++] = '%';
+            out[o++] = hex[c >> 4];
+            out[o++] = hex[c & 15];
+        }
+    }
+    out[o] = 0;
+    return 0;
+}
+
+/* Parse a geocoding response: a bare array of matches; use the first
+ * entry's lat/lon as numbers. */
+static int geocode_parse_list(const struct json_value *root, char *lat,
+                              size_t lat_sz, char *lon, size_t lon_sz)
+{
+    if (!root || root->type != JSON_ARRAY || root->nitems < 1)
+        return -1;
+    return parse_num_pair(root->items[0], "lat", "lon", lat, lat_sz, lon, lon_sz);
+}
+
+/* Resolve a city name via the OWM geocoding API (/geo/1.0/direct, first
+ * match); stores the coordinates in lat/lon. Returns 0 on success. */
+static int geocode_city(const char *city, const char *api_key,
+                        char *lat, size_t lat_sz, char *lon, size_t lon_sz,
+                        int timeout_s)
+{
+    char qenc[256];
+    if (url_encode(city, qenc, sizeof qenc) != 0)
+        return -1;
+    char query[512];
+    if (snprintf(query, sizeof query, "/geo/1.0/direct?q=%s&limit=1&appid=%s",
+                 qenc, api_key)
+        >= (int)sizeof query)
+        return -1;
+    char *body = NULL;
+    if (fetch_json(HOST, PORT, query, &body, NULL, timeout_s) != 0)
+        return -1;
+    int rc = -1;
+    struct json_value *root = NULL;
+    if (json_parse(body, strlen(body), &root) == 0)
+        rc = geocode_parse_list(root, lat, lat_sz, lon, lon_sz);
+    json_free(root);
+    free(body);
+    return rc;
+}
+
+/* Resolve the location (from IP, city name, or config) into lat/lon buffers.
  * Returns 0 on success, -1 if it could not be resolved. */
 int resolve_location(const struct config *cfg, char *lat, size_t lat_sz,
                      char *lon, size_t lon_sz)
@@ -282,6 +343,14 @@ int resolve_location(const struct config *cfg, char *lat, size_t lat_sz,
     if (cfg->location_ip) {
         if (resolve_ip_location(cfg->location_providers, lat, lat_sz, lon, lon_sz,
                                 cfg->timeout_s) != 0) {
+            if (load_location_cache(lat, lat_sz, lon, lon_sz) != 0)
+                return -1;
+        } else {
+            save_location_cache(lat, lon);
+        }
+    } else if (cfg->location_city) {
+        if (geocode_city(cfg->city, cfg->api_key, lat, lat_sz, lon, lon_sz,
+                         cfg->timeout_s) != 0) {
             if (load_location_cache(lat, lat_sz, lon, lon_sz) != 0)
                 return -1;
         } else {

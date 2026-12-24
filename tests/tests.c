@@ -324,6 +324,52 @@ static void test_location_providers(void)
     remove(path);
 }
 
+static void test_city_location(void)
+{
+    /* URL encoding: unreserved characters pass through, everything else is
+     * percent-encoded. */
+    char enc[64];
+    CHECK(url_encode("New York", enc, sizeof enc) == 0);
+    CHECK(strcmp(enc, "New%20York") == 0);
+    CHECK(url_encode("a-b.c_d~e", enc, sizeof enc) == 0);
+    CHECK(strcmp(enc, "a-b.c_d~e") == 0);
+    CHECK(url_encode("x&y=z", enc, sizeof enc) == 0);
+    CHECK(strcmp(enc, "x%26y%3Dz") == 0);
+    CHECK(url_encode("abcd", enc, 4) == -1); /* would not fit */
+
+    /* Geocoding response: the first list entry's lat/lon, formatted like
+     * parse_num_pair. */
+    struct json_value *root = NULL;
+    const char *body = "[{\"lat\":52.5,\"lon\":13.4,\"name\":\"Warsaw\"}]";
+    CHECK(json_parse(body, strlen(body), &root) == 0);
+    char lat[32], lon[32];
+    CHECK(geocode_parse_list(root, lat, sizeof lat, lon, sizeof lon) == 0);
+    CHECK(strcmp(lat, "52.500000") == 0);
+    CHECK(strcmp(lon, "13.400000") == 0);
+    json_free(root);
+    body = "[]";
+    CHECK(json_parse(body, strlen(body), &root) == 0);
+    CHECK(geocode_parse_list(root, lat, sizeof lat, lon, sizeof lon) == -1);
+    json_free(root);
+
+    /* Config: location=city with a city key. */
+    const char *path = "/tmp/owmbar-test-config-city";
+    FILE *f = fopen(path, "w");
+    if (!f) {
+        fprintf(stderr, "FAIL: cannot create %s\n", path);
+        return;
+    }
+    fputs("api_key=abc\nlocation=city\ncity=Warsaw\n", f);
+    fclose(f);
+    struct config cfg = {0};
+    CHECK(load_config(path, &cfg) == 0);
+    CHECK(cfg.location_ip == 0);
+    CHECK(cfg.location_city == 1);
+    CHECK(cfg.have_city == 1);
+    CHECK(strcmp(cfg.city, "Warsaw") == 0);
+    remove(path);
+}
+
 static void test_truncated_values(void)
 {
     const char *path = "/tmp/owmbar-test-config-trunc";
@@ -2439,6 +2485,7 @@ int main(void)
     test_is_number();
     test_load_config();
     test_location_providers();
+    test_city_location();
     test_mkdir_parents_truncation();
     test_truncated_values();
     test_tooltip_order();
