@@ -454,7 +454,7 @@ int main(int argc, char **argv)
         }
         if (!reason && !cfg.location_ip) {
             if (cfg.location_city) {
-                if (!cfg.have_city || !cfg.city[0])
+                if (!cfg.have_city)
                     reason = "missing city in config file";
             } else if (!cfg.have_lat || !is_number(cfg.lat))
                 reason = "missing or invalid lat in config file";

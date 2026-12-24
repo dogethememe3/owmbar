@@ -340,27 +340,19 @@ static int geocode_city(const char *city, const char *api_key,
 int resolve_location(const struct config *cfg, char *lat, size_t lat_sz,
                      char *lon, size_t lon_sz)
 {
-    if (cfg->location_ip) {
-        if (resolve_ip_location(cfg->location_providers, lat, lat_sz, lon, lon_sz,
-                                cfg->timeout_s) != 0) {
-            if (load_location_cache(lat, lat_sz, lon, lon_sz) != 0)
-                return -1;
-        } else {
-            save_location_cache(lat, lon);
-        }
-    } else if (cfg->location_city) {
-        if (geocode_city(cfg->city, cfg->api_key, lat, lat_sz, lon, lon_sz,
-                         cfg->timeout_s) != 0) {
-            if (load_location_cache(lat, lat_sz, lon, lon_sz) != 0)
-                return -1;
-        } else {
-            save_location_cache(lat, lon);
-        }
-    } else {
+    if (!cfg->location_ip && !cfg->location_city) {
         snprintf(lat, lat_sz, "%s", cfg->lat);
         snprintf(lon, lon_sz, "%s", cfg->lon);
-        if (!location_coords_valid(lat, lon))
-            return -1;
+        return location_coords_valid(lat, lon) ? 0 : -1;
     }
-    return 0;
+    int rc = cfg->location_ip
+                 ? resolve_ip_location(cfg->location_providers, lat, lat_sz,
+                                       lon, lon_sz, cfg->timeout_s)
+                 : geocode_city(cfg->city, cfg->api_key, lat, lat_sz, lon,
+                                lon_sz, cfg->timeout_s);
+    if (rc == 0) {
+        save_location_cache(lat, lon);
+        return 0;
+    }
+    return load_location_cache(lat, lat_sz, lon, lon_sz);
 }
