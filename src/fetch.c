@@ -306,10 +306,10 @@ void do_fetch(const struct config *cfg, int fahrenheit, int use24)
     /* Sunrise/sunset are Unix timestamps; reject out-of-range values so the
      * (time_t) casts in the renderers are always defined. */
     if (json_obj_num(sys, "sunrise", &w.sunrise) != 0 ||
-        !(w.sunrise > 0 && w.sunrise <= 4102444800.0)) /* year 2100 */
+        !(w.sunrise > 0 && w.sunrise <= MAX_TIMESTAMP))
         w.sunrise = 0;
     if (json_obj_num(sys, "sunset", &w.sunset) != 0 ||
-        !(w.sunset > 0 && w.sunset <= 4102444800.0)) /* year 2100 */
+        !(w.sunset > 0 && w.sunset <= MAX_TIMESTAMP))
         w.sunset = 0;
     const char *name_str = json_obj_str(root, "name");
     if (name_str)

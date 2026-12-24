@@ -112,7 +112,7 @@ static int parse_forecast_list(const struct json_value *root,
             /* The parser only rejects non-finite numbers; reject out-of-range
              * timestamps too, since casting them to time_t is undefined
              * behavior. */
-            if (dt < 0 || dt > 4102444800.0) /* year 2100 */
+            if (dt < 0 || dt > MAX_TIMESTAMP)
                 continue;
             time_t ts = (time_t)dt;
             struct tm tmt;

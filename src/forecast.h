@@ -13,6 +13,10 @@
  * identical data. */
 #define FORECAST_CACHE_TTL (3 * 3600)
 
+/* Unix timestamp of 2100-01-01; API values above it are rejected as corrupt
+ * so the casts to time_t are always defined. */
+#define MAX_TIMESTAMP 4102444800.0
+
 struct forecast_block {
     struct tm tmt;
     double temp;

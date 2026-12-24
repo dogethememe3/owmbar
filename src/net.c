@@ -183,13 +183,20 @@ int headers_chunked(const char *resp, const char *sep)
     return 0;
 }
 
+/* Close the TLS connection; the response buffer, if any, is owned by the
+ * caller. */
+static void close_conn(SSL *ssl, int fd)
+{
+    SSL_shutdown(ssl);
+    SSL_free(ssl);
+    close(fd);
+}
+
 /* Free the response buffer and close the TLS connection. */
 static void free_response(SSL *ssl, int fd, char *resp)
 {
     free(resp);
-    SSL_shutdown(ssl);
-    SSL_free(ssl);
-    close(fd);
+    close_conn(ssl, fd);
 }
 
 /*
@@ -259,9 +266,7 @@ int fetch_json(const char *host, const char *port, const char *path,
         }
         resp[len] = 0;
     }
-    SSL_shutdown(ssl);
-    SSL_free(ssl);
-    close(fd);
+    close_conn(ssl, fd);
 
     /* Parse the status line generically so HTTP/1.0 and HTTP/1.1 responses
      * are both recognized. */
