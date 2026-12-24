@@ -234,7 +234,10 @@ Latitude (required for \fBlocation=manual\fB).
 Longitude (required for \fBlocation=manual\fB).
 .TP
 .B city
-City name (required for \fBlocation=city\fB), e.g. \fBNew York\fB.
+City name (required for \fBlocation=city\fB), e.g. \fBNew York\fB. When
+several places share a name, the most populous match is used; append a country
+code to disambiguate, e.g. \fBWarsaw,US\fB (state codes are unreliable). For
+same-country collisions, use \fBlocation=manual\fB with exact coordinates.
 .TP
 .B units
 \fBcelsius\fB (default) or \fBfahrenheit\fB. Temperature units.

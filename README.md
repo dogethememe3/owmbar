@@ -63,7 +63,7 @@ and used as a fallback when the IP lookup is unavailable.
 | `location-providers` | `ipinfo` | Comma-separated list of IP geolocation providers tried in order (e.g. `ipinfo,ip-info`); available: `ipinfo`, `ip-info`, `ipdata`, `openipdata`, `hackmyip`, `ipaddress-you`, `ipadresimne` |
 | `lat`        | —         | Latitude, required for `location=manual` |
 | `lon`        | —         | Longitude, required for `location=manual` |
-| `city`       | —         | City name (e.g. `New York`), required for `location=city` |
+| `city`       | —         | City name (e.g. `New York`), required for `location=city`; same names resolve to the most populous match — disambiguate with a country code (`Warsaw,US`); state codes are unreliable |
 | `units`      | `celsius` | `celsius` or `fahrenheit` temperature units |
 | `time-format`| `24`      | `24` or `12` hour time in the tooltip |
 | `lang`       | system locale | Language for API descriptions; defaults to the system locale |
