@@ -336,6 +336,8 @@ static void test_city_location(void)
     CHECK(url_encode("x&y=z", enc, sizeof enc) == 0);
     CHECK(strcmp(enc, "x%26y%3Dz") == 0);
     CHECK(url_encode("abcd", enc, 4) == -1); /* would not fit */
+    CHECK(url_encode("", enc, sizeof enc) == 0);
+    CHECK(enc[0] == 0);
 
     /* Geocoding response: the first list entry's lat/lon, formatted like
      * parse_num_pair. */
@@ -351,6 +353,17 @@ static void test_city_location(void)
     CHECK(json_parse(body, strlen(body), &root) == 0);
     CHECK(geocode_parse_list(root, lat, sizeof lat, lon, sizeof lon) == -1);
     json_free(root);
+
+    /* Manual mode: config lat/lon are used as-is and range-validated. */
+    struct config mcfg = {0};
+    mcfg.location_ip = 0;
+    mcfg.location_city = 0;
+    snprintf(mcfg.lat, sizeof mcfg.lat, "%s", "52.5");
+    snprintf(mcfg.lon, sizeof mcfg.lon, "%s", "13.4");
+    CHECK(resolve_location(&mcfg, lat, sizeof lat, lon, sizeof lon) == 0);
+    CHECK(strcmp(lat, "52.5") == 0);
+    snprintf(mcfg.lat, sizeof mcfg.lat, "%s", "999");
+    CHECK(resolve_location(&mcfg, lat, sizeof lat, lon, sizeof lon) == -1);
 
     /* Config: location=city with a city key. */
     const char *path = "/tmp/owmbar-test-config-city";
@@ -1950,6 +1963,13 @@ static void test_render_text(void)
     strcpy(cfg.format, "%A");
     render_text(&cfg, 1, &w, text, sizeof text);
     CHECK(strcmp(text, "Fair") == 0);
+
+    /* Without AQI data both placeholders render empty. */
+    w.ok_aqi = 0;
+    strcpy(cfg.format, "%a%A");
+    render_text(&cfg, 1, &w, text, sizeof text);
+    CHECK(strcmp(text, "") == 0);
+    w.ok_aqi = 1;
 
     strcpy(cfg.format, "%d");
     nearest_dew_have = 1;
