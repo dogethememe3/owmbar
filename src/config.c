@@ -94,30 +94,41 @@ int parse_forecast_fields(const char *val, int *order, int *nfields,
     return parse_field_list(val, forecast_field_names, FORECAST_NFIELDS,
                             order, nfields, bad_field, bad_sz);
 }
-/* Unknown config keys already warned about (config is reloaded every refresh cycle). */
-static char warned_keys[8][64];
-static int n_warned_keys = 0;
+/* Warn-once storage: the config is reloaded every refresh cycle, so repeated
+ * problems must not spam stderr. Each table holds the full messages already
+ * printed; once full, further distinct messages are silently dropped. */
+struct warn_table {
+    char entries[16][160];
+    int n;
+};
 
-/* Invalid config values already warned about. */
-static char warned_bad[16][128];
-static int n_warned_bad = 0;
+static struct warn_table warned_keys = {0};
+static struct warn_table warned_bad = {0};
+
+/* Print "prefix msg" the first time it is seen; later repeats are suppressed
+ * (warned_bad) and the table never grows past its capacity. */
+static void warn_once(struct warn_table *t, const char *prefix, const char *msg)
+{
+    char line[sizeof t->entries[0]];
+    snprintf(line, sizeof line, "%s%s", prefix, msg);
+    for (int i = 0; i < t->n; i++) {
+        if (strcmp(t->entries[i], line) == 0)
+            return;
+    }
+    if (t->n >= (int)(sizeof t->entries / sizeof t->entries[0]))
+        return; /* table full: stay silent like before */
+    snprintf(t->entries[t->n++], sizeof t->entries[0], "%s", line);
+    fprintf(stderr, "%s\n", line);
+}
+
 /* Warn once per invalid config value (config is reloaded every refresh
  * cycle); suppress when the table is full. */
 static void warn_bad_value(const char *key, const char *val)
 {
-    char msg[128];
+    /* key and val each come from a config line of at most 511 characters */
+    char msg[1024];
     snprintf(msg, sizeof msg, "%s=%s", key, val);
-    int seen = 0;
-    for (int i = 0; i < n_warned_bad; i++) {
-        if (strcmp(warned_bad[i], msg) == 0) {
-            seen = 1;
-            break;
-        }
-    }
-    if (!seen && (size_t)n_warned_bad < sizeof warned_bad / sizeof warned_bad[0]) {
-        snprintf(warned_bad[n_warned_bad++], sizeof warned_bad[0], "%s", msg);
-        fprintf(stderr, "invalid config value: %s\n", msg);
-    }
+    warn_once(&warned_bad, "invalid config value: ", msg);
 }
 
 /* Copy a config value into dst; returns 0 on success or -1 if val would be
@@ -281,22 +292,7 @@ int load_config(const char *path, struct config *cfg)
                                       &cfg->forecast_nfields, NULL, 0) != 0)
                 warn_bad_value(p, val);
         } else {
-            /* The config is reloaded every refresh cycle, so warn once per
-             * unknown key instead of spamming stderr every interval. */
-            int seen = 0;
-            for (int i = 0; i < n_warned_keys; i++) {
-                if (strcmp(warned_keys[i], p) == 0) {
-                    seen = 1;
-                    break;
-                }
-            }
-            if (!seen) {
-                if ((size_t)n_warned_keys < sizeof warned_keys / sizeof warned_keys[0]) {
-                    snprintf(warned_keys[n_warned_keys++],
-                             sizeof warned_keys[0], "%s", p);
-                    fprintf(stderr, "unknown config key: %s\n", p);
-                }
-            }
+            warn_once(&warned_keys, "unknown config key: ", p);
         }
     }
     fclose(f);
