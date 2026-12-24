@@ -159,19 +159,23 @@ static void parse_precip_now(const struct json_value *root, struct weather *w)
     }
 }
 
-/* Air quality index (1-5) from /data/2.5/air_pollution, with an in-memory
- * cache: the pollution grid is coarse, so refetch no more often than the
- * forecast cache. Best-effort: failures simply leave the field hidden. */
+/* Air quality index (1-5) and PM2.5 concentration (µg/m³) from
+ * /data/2.5/air_pollution, with an in-memory cache: the pollution grid is
+ * coarse, so refetch no more often than the forecast cache. Best-effort:
+ * failures simply leave the fields hidden. */
 static int aqi_cached = -1;
+static double pm25_cached = -1;
 static time_t aqi_at = 0;
 static char aqi_lat[32] = "", aqi_lon[32] = "";
 
 static int fetch_air_quality(const char *api_key, const char *lat, const char *lon,
-                             int timeout_s, int *aqi)
+                             int timeout_s, int *aqi, double *pm25)
 {
+    *pm25 = -1;
     if (aqi_cached >= 0 && time(NULL) - aqi_at < FORECAST_CACHE_TTL &&
         strcmp(aqi_lat, lat) == 0 && strcmp(aqi_lon, lon) == 0) {
         *aqi = aqi_cached;
+        *pm25 = pm25_cached;
         return 0;
     }
     char query[512];
@@ -191,7 +195,15 @@ static int fetch_air_quality(const char *api_key, const char *lat, const char *l
             if (m && json_obj_num(m, "aqi", &v) == 0) {
                 int a = round_double(v);
                 if (a >= 1 && a <= 5) {
+                    const struct json_value *c =
+                        json_obj_get(list->items[0], "components");
+                    double pm25v = -1;
+                    if (c && json_obj_num(c, "pm2_5", &pm25v) == 0 && pm25v >= 0)
+                        pm25_cached = pm25v;
+                    else
+                        pm25_cached = -1;
                     *aqi = a;
+                    *pm25 = pm25_cached;
                     aqi_cached = a;
                     aqi_at = time(NULL);
                     snprintf(aqi_lat, sizeof aqi_lat, "%s", lat);
@@ -353,9 +365,12 @@ void do_fetch(const struct config *cfg, int fahrenheit, int use24)
     int ndays = load_forecast(cfg, fahrenheit, lat, lon, days);
 
     int aqi = -1;
-    if (fetch_air_quality(cfg->api_key, lat, lon, cfg->timeout_s, &aqi) == 0) {
+    double pm25 = -1;
+    if (fetch_air_quality(cfg->api_key, lat, lon, cfg->timeout_s, &aqi, &pm25) == 0) {
         w.ok_aqi = 1;
         w.aqi = aqi;
+        w.ok_pm25 = pm25 >= 0;
+        w.pm25 = pm25;
     }
 
     char tip[8192];

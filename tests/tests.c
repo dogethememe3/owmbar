@@ -1566,10 +1566,17 @@ static void test_tooltip_aqi(void)
     snprintf(w.desc, sizeof w.desc, "%s", "clear sky");
     w.ok_aqi = 1;
     w.aqi = 2;
+    w.ok_pm25 = 1;
+    w.pm25 = 12.34;
 
     char tip[1024];
     build_tooltip(&cfg, 1, &w, NULL, 0, tip, sizeof tip);
-    CHECK(strstr(tip, "Air quality: <b>2</b>") != NULL);
+    CHECK(strstr(tip, "Air quality: <b>Fair 12.3 µg/m³</b>") != NULL);
+
+    /* Without a PM2.5 concentration only the level name is shown. */
+    w.ok_pm25 = 0;
+    build_tooltip(&cfg, 1, &w, NULL, 0, tip, sizeof tip);
+    CHECK(strstr(tip, "Air quality: <b>Fair</b>") != NULL);
 
     /* Unavailable AQI hides the line like other missing fields. */
     w.ok_aqi = 0;
@@ -1889,8 +1896,14 @@ static void test_render_text(void)
     strcpy(cfg.format, "%a");
     w.ok_aqi = 1;
     w.aqi = 2;
+    w.ok_pm25 = 1;
+    w.pm25 = 12.34;
     render_text(&cfg, 1, &w, text, sizeof text);
-    CHECK(strcmp(text, "2") == 0);
+    CHECK(strcmp(text, "Fair 12.3 µg/m³") == 0);
+
+    strcpy(cfg.format, "%A");
+    render_text(&cfg, 1, &w, text, sizeof text);
+    CHECK(strcmp(text, "Fair") == 0);
 
     strcpy(cfg.format, "%d");
     nearest_dew_have = 1;

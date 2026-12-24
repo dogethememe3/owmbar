@@ -111,7 +111,8 @@ missing data renders empty. Empty value = default temperature display.
 | `%d`        | Dew point for the next 3 hours (e.g. `3°C`) |
 | `%p`        | Today's total precipitation in mm (e.g. `4 mm`) |
 | `%q`        | Precipitation in the last hour in mm (e.g. `0.3 mm`) |
-| `%a`        | Air quality index, 1 (good) to 5 (very poor) |
+| `%a`        | Air quality: level name (Good–Very poor) and PM2.5 concentration in µg/m³ |
+| `%A`        | Air quality level name only (e.g. `Fair`) |
 | `%r`        | Rain chance for the next 3 hours (e.g. `40%`; `N/A` when there is no forecast data) |
 | `%u`        | Last update date and time (e.g. `14/11 14:35`) |
 

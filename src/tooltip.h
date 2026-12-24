@@ -13,8 +13,9 @@ struct weather {
     double gust; /* wind gusts (same unit as wind) */
     double precip_now; /* precipitation in the last hour (mm) */
     int aqi; /* air quality index (1-5) */
+    double pm25; /* PM2.5 concentration (µg/m³) */
     double tmax, tmin; /* today's high/low temperature */
-    int ok_hum, ok_wind, ok_pres, ok_vis, ok_deg, ok_clouds, ok_tmax, ok_tmin, ok_gust, ok_precip_now, ok_feel, ok_aqi;
+    int ok_hum, ok_wind, ok_pres, ok_vis, ok_deg, ok_clouds, ok_tmax, ok_tmin, ok_gust, ok_precip_now, ok_feel, ok_aqi, ok_pm25;
     char icon[16];
     char desc[128];
     char name[64];

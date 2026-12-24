@@ -96,6 +96,19 @@ const char *tooltip_last_updated(const char *lang)
     const struct tooltip_lang *l = tooltip_lang_find(lang);
     return l ? l->last_updated : "Last updated:";
 }
+/* OWM air quality level names for index values 1-5. */
+static const char *const aqi_levels[] = {"Good", "Fair", "Moderate", "Poor", "Very poor"};
+
+/* Render the air quality value: the level name, plus the PM2.5 concentration
+ * in µg/m³ when available (e.g. "Fair 12.3 µg/m³"). */
+static void fmt_aqi(const struct weather *w, char *out, size_t n)
+{
+    if (w->ok_pm25 && w->pm25 >= 0)
+        snprintf(out, n, "%s %.1f µg/m³", aqi_levels[w->aqi - 1], w->pm25);
+    else
+        snprintf(out, n, "%s", aqi_levels[w->aqi - 1]);
+}
+
 /* Whether a tooltip field has data worth rendering; the width pre-pass and
  * the render loop both consult this so they agree on which lines appear. */
 static int field_shown(int field, const struct weather *w,
@@ -254,7 +267,7 @@ void build_tooltip(const struct config *cfg, int use24, const struct weather *w,
                 tl = append(tip, tip_sz, tl, " mm");
                 break;
             case TOOLTIP_AQI:
-                snprintf(tbuf, sizeof tbuf, "%d", w->aqi);
+                fmt_aqi(w, tbuf, sizeof tbuf);
                 tl = append(tip, tip_sz, tl, tbuf);
                 break;
             default:
@@ -366,8 +379,15 @@ void render_text(const struct config *cfg, int use24, const struct weather *w,
                     }
                     break;
                 case 'a':
+                    if (w->ok_aqi && w->aqi >= 1 && w->aqi <= 5) {
+                        char abuf[32];
+                        fmt_aqi(w, abuf, sizeof abuf);
+                        FMT_APPEND("%s", abuf);
+                    }
+                    break;
+                case 'A':
                     if (w->ok_aqi && w->aqi >= 1 && w->aqi <= 5)
-                        FMT_APPEND("%d", w->aqi);
+                        FMT_APPEND("%s", aqi_levels[w->aqi - 1]);
                     break;
                 case 'd':
                     if (nearest_dew_have)
