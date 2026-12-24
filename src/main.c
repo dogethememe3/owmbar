@@ -11,10 +11,11 @@
  *   api_key=...
  *   lat=...
  *   lon=...
- *   location=ip|manual
+ *   location=ip|manual|city
  *
  * By default the location is resolved automatically from the client IP
- * (ipinfo.io); set location=manual to use lat/lon from the config instead.
+ * (ipinfo.io); set location=manual to use lat/lon from the config instead, or
+ * location=city with city=NAME to resolve a city name via the geocoding API.
  *
  * The config file contains an API key — keep it 0600. On first run the
  * config directory (~/.config/owmbar) and file are created with a template
@@ -61,6 +62,7 @@ static void usage(void)
             "  -c, --config PATH              config file (default: ~/.config/owmbar/config)\n"
             "  --lat LAT                      latitude (requires --lon; overrides config)\n"
             "  --lon LON                      longitude (requires --lat; overrides config)\n"
+            "  --city NAME                    resolve the location by city name (overrides config)\n"
             "  --forecast-date-format FORMAT  strftime format of the forecast day header\n"
             "  --last-updated-format FORMAT   strftime format of the last updated timestamp (default: dd/mm hh:mm)\n"
             "  --format FORMAT                custom one-line format (wttr.in-style, e.g. %%c %%t)\n"
@@ -192,6 +194,7 @@ int main(int argc, char **argv)
     char forecast_fields[256] = "";
     char cli_lat[32] = "";
     char cli_lon[32] = "";
+    char cli_city[128] = "";
     char cli_lang[8] = "";
     const char *config_path = NULL;
     /* Output is piped to waybar; flush each JSON line immediately even when
@@ -336,6 +339,9 @@ int main(int argc, char **argv)
                 fprintf(stderr, "--lon must be a number\n");
                 return 1;
             }
+        } else if (!strcmp(argv[i], "--city")) {
+            if (take_arg(argv, argc, &i, "--city", cli_city, sizeof cli_city) != 0)
+                return 1;
         } else if (!strcmp(argv[i], "--once")) {
             once = 1;
         } else if (!strcmp(argv[i], "--no-errors")) {
@@ -412,11 +418,18 @@ int main(int argc, char **argv)
         else {
             /* --lat/--lon pairing is validated at parse time, so a set
              * cli_lat implies a set cli_lon here. */
+            if (cli_city[0] != '\0') {
+                snprintf(cfg.city, sizeof cfg.city, "%s", cli_city);
+                cfg.have_city = 1;
+                cfg.location_city = 1; /* CLI city overrides config resolution */
+                cfg.location_ip = 0;
+            }
             if (cli_lat[0] != '\0') {
                 snprintf(cfg.lat, sizeof cfg.lat, "%s", cli_lat);
                 snprintf(cfg.lon, sizeof cfg.lon, "%s", cli_lon);
                 cfg.have_lat = cfg.have_lon = 1;
                 cfg.location_ip = 0; /* CLI coordinates override IP resolution */
+                cfg.location_city = 0; /* and take precedence over --city */
             }
             if (cli_lang[0]) {
                 snprintf(cfg.lang, sizeof cfg.lang, "%s", cli_lang);
@@ -440,7 +453,10 @@ int main(int argc, char **argv)
                 cfg.forecast_step = forecast_step;
         }
         if (!reason && !cfg.location_ip) {
-            if (!cfg.have_lat || !is_number(cfg.lat))
+            if (cfg.location_city) {
+                if (!cfg.have_city || !cfg.city[0])
+                    reason = "missing city in config file";
+            } else if (!cfg.have_lat || !is_number(cfg.lat))
                 reason = "missing or invalid lat in config file";
             else if (!cfg.have_lon || !is_number(cfg.lon))
                 reason = "missing or invalid lon in config file";

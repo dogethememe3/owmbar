@@ -21,7 +21,7 @@ and the API's 120-hour window typically yields 4 complete days.
 
 ## Usage
 
-    owmbar [--units celsius|fahrenheit] [--time-format 24|12] [--lang CODE] [--rain-chance auto|always] [--no-forecast] [--refresh] [--no-tooltip] [--forecast-date-format FORMAT] [--last-updated-format FORMAT] [--format FORMAT] [--plain] [--interval SECONDS] [--timeout SECONDS] [--lat LAT] [--lon LON] [--tooltip-order LIST] [--forecast-fields LIST] [--forecast-step 3|6] [-c, --config PATH] [--once] [--no-errors] [-h, --help]
+    owmbar [--units celsius|fahrenheit] [--time-format 24|12] [--lang CODE] [--rain-chance auto|always] [--no-forecast] [--refresh] [--no-tooltip] [--forecast-date-format FORMAT] [--last-updated-format FORMAT] [--format FORMAT] [--plain] [--interval SECONDS] [--timeout SECONDS] [--lat LAT] [--lon LON] [--city NAME] [--tooltip-order LIST] [--forecast-fields LIST] [--forecast-step 3|6] [-c, --config PATH] [--once] [--no-errors] [-h, --help]
 
 The current weather is refetched every cycle, but the forecast table is cached
 for 3 hours, matching the API's grid update interval. To force a fresh
@@ -59,10 +59,11 @@ and used as a fallback when the IP lookup is unavailable.
 | Key          | Default   | Description |
 |--------------|-----------|-------------|
 | `api_key`    | —         | OpenWeatherMap API key (required) |
-| `location`   | `ip`      | `ip` resolves the location from the client IP via the providers in `location-providers` (default: [ipinfo.io](https://ipinfo.io)); `manual` uses `lat`/`lon` below |
+| `location`   | `ip`      | `ip` resolves the location from the client IP via the providers in `location-providers` (default: [ipinfo.io](https://ipinfo.io)); `manual` uses `lat`/`lon` below; `city` resolves the `city` key via the geocoding API |
 | `location-providers` | `ipinfo` | Comma-separated list of IP geolocation providers tried in order (e.g. `ipinfo,ip-info`); available: `ipinfo`, `ip-info`, `ipdata`, `openipdata`, `hackmyip`, `ipaddress-you`, `ipadresimne` |
 | `lat`        | —         | Latitude, required for `location=manual` |
 | `lon`        | —         | Longitude, required for `location=manual` |
+| `city`       | —         | City name (e.g. `New York`), required for `location=city` |
 | `units`      | `celsius` | `celsius` or `fahrenheit` temperature units |
 | `time-format`| `24`      | `24` or `12` hour time in the tooltip |
 | `lang`       | system locale | Language for API descriptions; defaults to the system locale |
@@ -85,6 +86,8 @@ Example:
     # used only when location=manual
     # lat=40.7128
     # lon=-74.0060
+    # used only when location=city
+    # city=New York
 
 ## Format placeholders
 

@@ -222,7 +222,7 @@ void do_fetch(const struct config *cfg, int fahrenheit, int use24)
 {
     char lat[32], lon[32];
     if (resolve_location(cfg, lat, sizeof lat, lon, sizeof lon) != 0) {
-        emit_error(cfg->plain, "cannot resolve location from IP and no cached location");
+        emit_error(cfg->plain, "cannot resolve location");
         return;
     }
 

@@ -24,6 +24,7 @@ owmbar \- weather display for waybar
 [\fB\-\-c\fR | \fB\-\-config\fR PATH]
 [\fB\-\-lat\fR LAT]
 [\fB\-\-lon\fR LON]
+[\fB\-\-city\fR NAME]
 [\fB\-\-h\fR | \fB\-\-help\fR]
 .SH DESCRIPTION
 .B owmbar
@@ -192,6 +193,11 @@ location (no IP resolution).
 Longitude (requires \fB\-\-lat\fB). Overrides the config file and forces manual
 location (no IP resolution).
 .TP
+.B \-\-city NAME
+Resolve the location by city name via the OpenWeatherMap geocoding API
+(first match). Overrides the config file; \fB\-\-lat\fB/\fB\-\-lon\fB take
+precedence when both are given.
+.TP
 .B \-\-h , \-\-help
 Show a short usage summary and exit.
 .SH "CONFIGURATION FILE"
@@ -202,13 +208,14 @@ The configuration file consists of \fBKEY=VALUE\fB lines; lines starting with
 OpenWeatherMap API key (required).
 .TP
 .B location
-\fBip\fB (default) or \fBmanual\fB. With \fBip\fB, the latitude and longitude
+\fBip\fB (default), \fBmanual\fB or \fBcity\fB. With \fBip\fB, the latitude and longitude
 are resolved automatically from the client IP via the providers listed in
 \fBlocation-providers\fB (default: \fBipinfo\fB, i.e.
 .B https://ipinfo.io
 , no key needed); the \fBlat\fB and \fBlon\fB keys are ignored.
 With \fBmanual\fB, the \fBlat\fB and \fBlon\fB keys are used and must be
-valid numbers.
+valid numbers. With \fBcity\fB, the \fBcity\fB key is resolved to coordinates
+via the geocoding API.
 .TP
 .B location-providers
 Comma-separated list of IP geolocation providers to try, in order, when
@@ -225,6 +232,9 @@ Latitude (required for \fBlocation=manual\fB).
 .TP
 .B lon
 Longitude (required for \fBlocation=manual\fB).
+.TP
+.B city
+City name (required for \fBlocation=city\fB), e.g. \fBNew York\fB.
 .TP
 .B units
 \fBcelsius\fB (default) or \fBfahrenheit\fB. Temperature units.
@@ -281,10 +291,10 @@ Unlisted fields are hidden; empty hides all measurement lines.
 Default: all fields (\fBwind,feels-like,humidity,pressure,visibility,cloud-cover,high-low,sunrise,sunset,precipitation,precip-now,air-quality\fB).
 .PP
 The configuration file defaults to \fB~/.config/owmbar/config\fB; set
-\fBXDG_CONFIG_HOME\fB to use a different directory. With \fBlocation=ip\fB,
-the resolved location is cached in \fB~/.cache/owmbar/last_location\fB (the XDG
-cache directory, overridable via \fBXDG_CACHE_HOME\fB) and used as a fallback
-when the IP lookup is unavailable.
+\fBXDG_CONFIG_HOME\fB to use a different directory. With \fBlocation=ip\fB or
+\fBlocation=city\fB, the resolved location is cached in
+\fB~/.cache/owmbar/last_location\fB (the XDG cache directory, overridable via
+\fBXDG_CACHE_HOME\fB) and used as a fallback when the lookup is unavailable.
 .PP
 The file contains an API key; keep its mode \fB0600\fB. If the file does not
 exist, it is created on first run with a template (empty \fBapi_key\fB and
@@ -293,9 +303,10 @@ exist, it is created on first run with a template (empty \fBapi_key\fB and
 .B ~/.config/owmbar/config
 Configuration file (created on first run if missing).
 .B ~/.cache/owmbar/last_location
-Cached location (\fBlat\fB,\fBlon\fB) used as a fallback when the IP lookup
-is unavailable. Created automatically with \fBlocation=ip\fB. Lives in the XDG
-cache directory (overridable via \fBXDG_CACHE_HOME\fB).
+Cached location (\fBlat\fB,\fBlon\fB) used as a fallback when the IP lookup or
+city geocoding is unavailable. Created automatically with \fBlocation=ip\fB or
+\fBlocation=city\fB. Lives in the XDG cache directory (overridable via
+\fBXDG_CACHE_HOME\fB).
 .B /usr/local/bin/owmbar
 Binary, installed by \fBmake install\fB (\fBPREFIX\fR defaults to
 \fB/usr/local\fB).
