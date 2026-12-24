@@ -342,6 +342,10 @@ int main(int argc, char **argv)
         } else if (!strcmp(argv[i], "--city")) {
             if (take_arg(argv, argc, &i, "--city", cli_city, sizeof cli_city) != 0)
                 return 1;
+            if (!cli_city[0]) {
+                fprintf(stderr, "--city must not be empty\n");
+                return 1;
+            }
         } else if (!strcmp(argv[i], "--once")) {
             once = 1;
         } else if (!strcmp(argv[i], "--no-errors")) {
