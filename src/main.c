@@ -84,6 +84,34 @@ static int need_arg(const char *opt)
     usage();
     return 1;
 }
+
+/* Return the argument following the current option and advance *i past it;
+ * on a missing argument, print usage and return NULL. */
+static const char *next_arg(char **argv, int argc, int *i, const char *opt)
+{
+    if (*i + 1 >= argc) {
+        need_arg(opt);
+        return NULL;
+    }
+    return argv[++*i];
+}
+
+/* Copy the argument following the current option into dst (NUL-terminated)
+ * and advance *i past it; reject values that would not fit. Returns 0 on
+ * success, -1 on a missing or oversized argument (message already printed). */
+static int take_arg(char **argv, int argc, int *i, const char *opt,
+                    char *dst, size_t sz)
+{
+    const char *v = next_arg(argv, argc, i, opt);
+    if (!v)
+        return -1;
+    if (strlen(v) >= sz) {
+        fprintf(stderr, "%s too long\n", opt);
+        return -1;
+    }
+    snprintf(dst, sz, "%s", v);
+    return 0;
+}
 /* Set by the SIGUSR1 handler (sent by `owmbar --refresh`): the next refresh
  * cycle refetches immediately instead of using the cached forecast. */
 static volatile sig_atomic_t refresh_requested = 0;
@@ -173,102 +201,77 @@ int main(int argc, char **argv)
     setlocale(LC_TIME, "");
     for (int i = 1; i < argc; i++) {
         if (!strcmp(argv[i], "--units")) {
-            if (i + 1 >= argc)
-                return need_arg("--units");
-            if (!strcmp(argv[i + 1], "celsius")) {
+            const char *v = next_arg(argv, argc, &i, "--units");
+            if (!v)
+                return 1;
+            if (!strcmp(v, "celsius")) {
                 fahrenheit = 0;
-                i++;
-            } else if (!strcmp(argv[i + 1], "fahrenheit")) {
+            } else if (!strcmp(v, "fahrenheit")) {
                 fahrenheit = 1;
-                i++;
             } else {
                 fprintf(stderr, "--units must be celsius or fahrenheit\n");
                 return 1;
             }
         } else if (!strcmp(argv[i], "--time-format")) {
-            if (i + 1 >= argc)
-                return need_arg("--time-format");
-            if (!strcmp(argv[i + 1], "12")) {
+            const char *v = next_arg(argv, argc, &i, "--time-format");
+            if (!v)
+                return 1;
+            if (!strcmp(v, "12")) {
                 use24 = 0;
-                i++;
-            } else if (!strcmp(argv[i + 1], "24")) {
+            } else if (!strcmp(v, "24")) {
                 use24 = 1;
-                i++;
             } else {
                 fprintf(stderr, "--time-format must be 12 or 24\n");
                 return 1;
             }
         } else if (!strcmp(argv[i], "--lang")) {
-            if (i + 1 >= argc)
-                return need_arg("--lang");
-            if (strlen(argv[i + 1]) >= sizeof cli_lang) {
-                fprintf(stderr, "--lang too long\n");
+            if (take_arg(argv, argc, &i, "--lang", cli_lang, sizeof cli_lang) != 0)
                 return 1;
-            }
-            snprintf(cli_lang, sizeof cli_lang, "%s", argv[i + 1]);
-            i++;
         } else if (!strcmp(argv[i], "-c") || !strcmp(argv[i], "--config")) {
-            if (i + 1 >= argc)
-                return need_arg("--config");
-            config_path = argv[++i];
+            config_path = next_arg(argv, argc, &i, "--config");
+            if (!config_path)
+                return 1;
         } else if (!strcmp(argv[i], "--interval")) {
-            if (i + 1 >= argc)
-                return need_arg("--interval");
+            const char *v = next_arg(argv, argc, &i, "--interval");
+            if (!v)
+                return 1;
             char *end;
-            interval = strtod(argv[i + 1], &end);
-            if (end == argv[i + 1] || *end != 0 || !isfinite(interval) || !(interval > 0) ||
+            interval = strtod(v, &end);
+            if (end == v || *end != 0 || !isfinite(interval) || !(interval > 0) ||
                 interval > 86400.0) {
                 fprintf(stderr, "--interval must be greater than 0 and at most 86400\n");
                 return 1;
             }
-            i++;
         } else if (!strcmp(argv[i], "--timeout")) {
-            if (i + 1 >= argc)
-                return need_arg("--timeout");
+            const char *v = next_arg(argv, argc, &i, "--timeout");
+            if (!v)
+                return 1;
             char *end;
-            long v = strtol(argv[i + 1], &end, 10);
-            if (end == argv[i + 1] || *end != 0 || v < 1 || v > 86400) {
+            long val = strtol(v, &end, 10);
+            if (end == v || *end != 0 || val < 1 || val > 86400) {
                 fprintf(stderr, "--timeout must be between 1 and 86400\n");
                 return 1;
             }
-            timeout_s = (int)v;
-            i++;
+            timeout_s = (int)val;
         } else if (!strcmp(argv[i], "--forecast-date-format")) {
-            if (i + 1 >= argc)
-                return need_arg("--forecast-date-format");
-            if (strlen(argv[i + 1]) >= sizeof forecast_date_format) {
-                fprintf(stderr, "--forecast-date-format too long\n");
+            if (take_arg(argv, argc, &i, "--forecast-date-format",
+                         forecast_date_format, sizeof forecast_date_format) != 0)
                 return 1;
-            }
-            snprintf(forecast_date_format, sizeof forecast_date_format, "%s", argv[i + 1]);
-            i++;
         } else if (!strcmp(argv[i], "--last-updated-format")) {
-            if (i + 1 >= argc)
-                return need_arg("--last-updated-format");
-            if (strlen(argv[i + 1]) >= sizeof last_updated_format) {
-                fprintf(stderr, "--last-updated-format too long\n");
+            if (take_arg(argv, argc, &i, "--last-updated-format",
+                         last_updated_format, sizeof last_updated_format) != 0)
                 return 1;
-            }
-            snprintf(last_updated_format, sizeof last_updated_format, "%s", argv[i + 1]);
-            i++;
         } else if (!strcmp(argv[i], "--format")) {
-            if (i + 1 >= argc)
-                return need_arg("--format");
-            if (strlen(argv[i + 1]) >= sizeof format) {
-                fprintf(stderr, "--format too long\n");
+            if (take_arg(argv, argc, &i, "--format", format, sizeof format) != 0)
                 return 1;
-            }
-            snprintf(format, sizeof format, "%s", argv[i + 1]);
-            i++;
         } else if (!strcmp(argv[i], "--rain-chance")) {
-            if (i + 1 >= argc)
-                return need_arg("--rain-chance");
-            if (!strcmp(argv[i + 1], "always")) {
+            const char *v = next_arg(argv, argc, &i, "--rain-chance");
+            if (!v)
+                return 1;
+            if (!strcmp(v, "always")) {
                 rain_chance_always = 1;
-                i++;
-            } else if (!strcmp(argv[i + 1], "auto")) {
+            } else if (!strcmp(v, "auto")) {
                 rain_chance_always = 0;
-                i++;
             } else {
                 fprintf(stderr, "--rain-chance must be auto or always\n");
                 return 1;
@@ -282,80 +285,57 @@ int main(int argc, char **argv)
         } else if (!strcmp(argv[i], "--no-tooltip")) {
             no_tooltip = 1;
         } else if (!strcmp(argv[i], "--tooltip-order")) {
-            if (i + 1 >= argc)
-                return need_arg("--tooltip-order");
-            if (strlen(argv[i + 1]) >= sizeof tooltip_order) {
-                fprintf(stderr, "--tooltip-order too long\n");
+            if (take_arg(argv, argc, &i, "--tooltip-order", tooltip_order,
+                         sizeof tooltip_order) != 0)
                 return 1;
-            }
             int order[TOOLTIP_NFIELDS];
             int nfields = 0;
             char bad_field[32];
-            if (parse_tooltip_order(argv[i + 1], order, &nfields,
+            if (parse_tooltip_order(tooltip_order, order, &nfields,
                                     bad_field, sizeof bad_field) != 0) {
                 fprintf(stderr, "--tooltip-order has unknown field %s\n",
                         bad_field);
                 return 1;
             }
-            snprintf(tooltip_order, sizeof tooltip_order, "%s", argv[i + 1]);
-            i++;
         } else if (!strcmp(argv[i], "--forecast-fields")) {
-            if (i + 1 >= argc)
-                return need_arg("--forecast-fields");
-            if (strlen(argv[i + 1]) >= sizeof forecast_fields) {
-                fprintf(stderr, "--forecast-fields too long\n");
+            if (take_arg(argv, argc, &i, "--forecast-fields", forecast_fields,
+                         sizeof forecast_fields) != 0)
                 return 1;
-            }
             int order[FORECAST_NFIELDS];
             int nfields = 0;
             char bad_field[32];
-            if (parse_forecast_fields(argv[i + 1], order, &nfields,
+            if (parse_forecast_fields(forecast_fields, order, &nfields,
                                       bad_field, sizeof bad_field) != 0) {
                 fprintf(stderr, "--forecast-fields has unknown field %s\n",
                         bad_field);
                 return 1;
             }
-            snprintf(forecast_fields, sizeof forecast_fields, "%s", argv[i + 1]);
-            i++;
         } else if (!strcmp(argv[i], "--forecast-step")) {
-            if (i + 1 >= argc)
-                return need_arg("--forecast-step");
-            if (!strcmp(argv[i + 1], "3")) {
+            const char *v = next_arg(argv, argc, &i, "--forecast-step");
+            if (!v)
+                return 1;
+            if (!strcmp(v, "3")) {
                 forecast_step = 3;
-                i++;
-            } else if (!strcmp(argv[i + 1], "6")) {
+            } else if (!strcmp(v, "6")) {
                 forecast_step = 6;
-                i++;
             } else {
                 fprintf(stderr, "--forecast-step must be 3 or 6\n");
                 return 1;
             }
         } else if (!strcmp(argv[i], "--lat")) {
-            if (i + 1 >= argc)
-                return need_arg("--lat");
-            if (strlen(argv[i + 1]) >= sizeof cli_lat) {
-                fprintf(stderr, "--lat too long\n");
+            if (take_arg(argv, argc, &i, "--lat", cli_lat, sizeof cli_lat) != 0)
                 return 1;
-            }
-            if (!is_number(argv[i + 1])) {
+            if (!is_number(cli_lat)) {
                 fprintf(stderr, "--lat must be a number\n");
                 return 1;
             }
-            snprintf(cli_lat, sizeof cli_lat, "%s", argv[i + 1]);
-            i++;
         } else if (!strcmp(argv[i], "--lon")) {
-            if (i + 1 >= argc)
-                return need_arg("--lon");
-            if (strlen(argv[i + 1]) >= sizeof cli_lon) {
-                fprintf(stderr, "--lon too long\n");
+            if (take_arg(argv, argc, &i, "--lon", cli_lon, sizeof cli_lon) != 0)
                 return 1;
-            }
-            if (!is_number(argv[i + 1])) {
+            if (!is_number(cli_lon)) {
                 fprintf(stderr, "--lon must be a number\n");
                 return 1;
             }
-            snprintf(cli_lon, sizeof cli_lon, "%s", argv[i + 1]);
-            i++;
         } else if (!strcmp(argv[i], "--once")) {
             once = 1;
         } else if (!strcmp(argv[i], "--no-errors")) {
