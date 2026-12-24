@@ -1,4 +1,4 @@
-/* Location resolution (IP lookup or config lat/lon). */
+/* Location resolution (IP lookup, city name, or config lat/lon). */
 #ifndef OWMBAR_LOCATION_H
 #define OWMBAR_LOCATION_H
 
