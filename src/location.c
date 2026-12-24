@@ -91,16 +91,9 @@ static int parse_ip_info(const struct json_value *root, char *lat, size_t lat_sz
     return parse_num_pair(root, "latitude", "longitude", lat, lat_sz, lon, lon_sz);
 }
 
-/* ipdata.free: numeric latitude/longitude. */
-static int parse_ipdata(const struct json_value *root, char *lat, size_t lat_sz,
-                        char *lon, size_t lon_sz)
-{
-    return parse_num_pair(root, "latitude", "longitude", lat, lat_sz, lon, lon_sz);
-}
-
-/* openipdata.org: numeric latitude/longitude. */
-static int parse_openipdata(const struct json_value *root, char *lat, size_t lat_sz,
-                            char *lon, size_t lon_sz)
+/* Top-level numeric latitude/longitude (ipdata.free, openipdata.org). */
+static int parse_lat_lon(const struct json_value *root, char *lat, size_t lat_sz,
+                         char *lon, size_t lon_sz)
 {
     return parse_num_pair(root, "latitude", "longitude", lat, lat_sz, lon, lon_sz);
 }
@@ -148,8 +141,8 @@ static int parse_ipadresimne(const struct json_value *root, char *lat, size_t la
 static const struct ip_provider location_providers[] = {
     { "ipinfo", "ipinfo.io", "443", "/", parse_loc },
     { "ip-info", "ip-info.com", "443", "/json", parse_ip_info },
-    { "ipdata", "ipdata.free", "443", "/", parse_ipdata },
-    { "openipdata", "openipdata.org", "443", "/json", parse_openipdata },
+    { "ipdata", "ipdata.free", "443", "/", parse_lat_lon },
+    { "openipdata", "openipdata.org", "443", "/json", parse_lat_lon },
     { "hackmyip", "hackmyip.com", "443", "/api/ip", parse_hackmyip },
     { "ipaddress-you", "ipaddress.you", "443", "/api/ip", parse_ipaddress_you },
     { "ipadresimne", "ipadresimne.net", "443", "/en/json", parse_ipadresimne },
